@@ -1,0 +1,102 @@
+/*
+ * vehicle_speed.c - resource manager that serves /dev/vehicle/speed.
+ * Reading it returns the simulated vehicle speed (km/h) as text.
+ *
+ * Usage: vehicle_speed [-p prio] [-f]
+ *   -p prio  run the service thread at this SCHED_FIFO priority (default 10)
+ *   -f       create the channel with _NTO_CHF_FIXED_PRIORITY, which turns
+ *            OFF priority inheritance from the client (the "protection off" case)
+ *
+ * STATUS: written, NOT yet compiled or run on QNX. Check the API names
+ * (dispatch_create_channel, _NTO_CHF_FIXED_PRIORITY) against the 8.0 docs.
+ */
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/dispatch.h>
+#include <sys/iofunc.h>
+#include <sys/neutrino.h>
+#include <sys/stat.h>
+
+static resmgr_connect_funcs_t connect_funcs;
+static resmgr_io_funcs_t io_funcs;
+static iofunc_attr_t attr;
+
+/* Triangle wave 0..120 km/h over 40 s, so the gauge visibly moves. */
+static int sim_speed(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    int t = (int)(ts.tv_sec % 40);
+    return t < 20 ? t * 6 : (40 - t) * 6;
+}
+
+static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
+{
+    static char buf[16]; /* static: the reply is sent after we return */
+    int status = iofunc_read_verify(ctp, msg, ocb, NULL);
+    if (status != EOK)
+        return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
+        return ENOSYS;
+
+    int n = snprintf(buf, sizeof buf, "%d\n", sim_speed());
+    int off = (int)ocb->offset;
+    int nbytes = off >= n ? 0 : n - off;
+    if (nbytes > (int)msg->i.nbytes)
+        nbytes = (int)msg->i.nbytes;
+
+    _IO_SET_READ_NBYTES(ctp, nbytes);
+    if (nbytes > 0) {
+        SETIOV(ctp->iov, buf + off, nbytes);
+        ocb->offset += nbytes;
+        return _RESMGR_NPARTS(1);
+    }
+    return _RESMGR_NPARTS(0);
+}
+
+int main(int argc, char **argv)
+{
+    int prio = 10, fixed = 0, c;
+    while ((c = getopt(argc, argv, "p:f")) != -1) {
+        if (c == 'p') prio = atoi(optarg);
+        else if (c == 'f') fixed = 1;
+        else return EXIT_FAILURE;
+    }
+
+    struct sched_param sp = { .sched_priority = prio };
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)
+        perror("pthread_setschedparam");
+
+    int chid = ChannelCreate(fixed ? _NTO_CHF_FIXED_PRIORITY : 0);
+    if (chid == -1) { perror("ChannelCreate"); return EXIT_FAILURE; }
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
+    if (dpp == NULL) { perror("dispatch_create_channel"); return EXIT_FAILURE; }
+
+    iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs,
+                     _RESMGR_IO_NFUNCS, &io_funcs);
+    io_funcs.read = io_read;
+    iofunc_attr_init(&attr, S_IFCHR | 0444, NULL, NULL);
+
+    resmgr_attr_t rattr;
+    memset(&rattr, 0, sizeof rattr);
+    if (resmgr_attach(dpp, &rattr, "/dev/vehicle/speed", _FTYPE_ANY, 0,
+                      &connect_funcs, &io_funcs, &attr) == -1) {
+        perror("resmgr_attach");
+        return EXIT_FAILURE;
+    }
+    printf("vehicle_speed: up, prio=%d, inheritance=%s\n", prio,
+           fixed ? "OFF (_NTO_CHF_FIXED_PRIORITY)" : "ON (default)");
+
+    dispatch_context_t *ctp = dispatch_context_alloc(dpp);
+    for (;;) {
+        if ((ctp = dispatch_block(ctp)) == NULL) { perror("dispatch_block"); break; }
+        dispatch_handler(ctp);
+    }
+    return EXIT_FAILURE;
+}
