@@ -10,4 +10,5 @@ sleep 1
 for m in off on; do
     "$B/cluster" -l -p 30 -s 3600 -d /dev/vehicle/speed_$m -o /dev/shmem/$m.csv >/dev/null &
 done
+stty -echo 2>/dev/null # typed commands must not mix into the report lines
 "$B/bridge"

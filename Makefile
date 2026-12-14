@@ -9,7 +9,7 @@ all: $(BIN)/vehicle_speed $(BIN)/cluster $(BIN)/hog $(BIN)/ham_guard $(BIN)/brid
 
 $(BIN)/ham_guard: LDLIBS = -lham
 
-$(BIN)/%: src/%.c
+$(BIN)/%: src/%.c kit/guard.h
 	@mkdir -p $(BIN)
 	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 

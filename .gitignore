@@ -1,4 +1,5 @@
 build/
 __pycache__/
-*.csv
 *.gauge
+results/serial.log
+results/build-image.log

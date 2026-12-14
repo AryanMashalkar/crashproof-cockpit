@@ -1,30 +1,69 @@
-# Crash-Proof Cockpit (QNX 8.0)
+# Break My Cockpit (QNX 8.0)
 
-Work in progress for the QNX Global Hackathon 2026, Automotive & Mobility.
+Two car dashboards on one QNX system. Attack both. Only one keeps working.
 
-A 60 Hz instrument-cluster loop reads vehicle speed from a QNX resource manager
-(`/dev/vehicle/speed`) over native message passing. The same attack is run with
-a protection off and on, and the cluster's frame lateness is logged to CSV.
+QNX Global Hackathon 2026, Automotive & Mobility.
 
-**Status:** runs on QNX SDP 8.0, QEMU x86_64. Off/on measured: priority inheritance and HAM restart of `vehicle_speed`. Raspberry Pi not tested.
+**See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
 
-| QNX feature | File | Function |
+## Measured (QNX SDP 8.0, QEMU x86_64)
+
+| Under the same attack | No protection | Protected |
 |---|---|---|
-| Resource manager `/dev/vehicle/speed` | `src/vehicle_speed.c` | `main`, `io_read` |
-| Priority inheritance toggle (`_NTO_CHF_FIXED_PRIORITY`) | `src/vehicle_speed.c` | `main` |
-| Timer pulse + `MsgReceivePulse` frame loop | `src/cluster.c` | `main` |
-| Deadline / lateness measurement | `src/cluster.c` | `main` |
-| `TimerTimeout` marks a read stale (measured: a starved read still returns ~486 ms late; priority inheritance is what keeps frames) | `src/cluster.c` | `arm_timeout` |
-| High Availability Manager restart | `src/ham_guard.c` | `main` |
+| Frames missed in one flood | 235 | 0 |
+| Brake lamp lit after | 404 ms | 5 ms |
+| Service priority while serving | 10 | 30 |
+| After the service is killed | no signal until a person restarts it | HAM restarts it, 1 frame lost |
 
-Target: QNX SDP 8.0, QEMU (x86_64) first, Raspberry Pi 4B if hardware is available.
-Build: `source ~/qnx800/qnxsdp-env.sh && make ARCH=x86_64`.
-Run on the target (as root): `sh run.sh <bin dir>`, then on the host `python3 plot.py off.csv on.csv`.
+Brake and priority figures come from the recorded run in `replay.js`.
+The 30 s benchmark (`results/`) misses about 290 of 1800 frames without protection and 0 with it.
+These are virtual-machine measurements. They are not a safety certification.
 
-## Live demo (Break My Cockpit)
+## How it works
 
-In WSL, after `make`: `bash ../bench-qemu.sh live`, then open http://localhost:8000.
-Both speedometers run in one QNX VM. The buttons flood the CPU or kill the speed
-service; the page marks a side STALE when its frames stop arriving.
+`vehicle_speed` is a resource manager. `cluster` reads it 60 times a second at priority 30.
+The service's own priority is 10, and a CPU flood runs at 20.
 
-Host parser check: `python3 -m unittest test_live`
+* **Protected:** the channel keeps priority inheritance, so the service runs at 30 while it
+  serves the dashboard, above the flood. HAM restarts it when it dies.
+* **No protection:** the channel is created with `_NTO_CHF_FIXED_PRIORITY`, so the service
+  stays at 10, under the flood. Nothing restarts it.
+
+Both sides run in the same VM, pinned to CPU 0. The bridge that reports to the browser is
+pinned to CPU 1 so that reporting does not disturb the experiment.
+
+| QNX feature | Where |
+|---|---|
+| Resource manager, native message passing | `src/vehicle_speed.c` |
+| Priority inheritance, on and off | `src/vehicle_speed.c`, `kit/guard.h` |
+| Timer pulses and `MsgReceivePulse` frame loop | `src/cluster.c` |
+| `TimerTimeout` (marks data stale; does not rescue a starved read) | `kit/guard.h` |
+| High Availability Manager restart | `kit/guard.h`, `src/ham_guard.c` |
+| Thread affinity (`ThreadCtl` runmask) | all target programs |
+
+## Reuse it
+
+`kit/guard.h` is a header you can copy. [TUTORIAL.md](TUTORIAL.md) walks through it.
+
+## Build and run
+
+Needs QNX SDP 8.0 in `~/qnx800` with the High Availability package, QEMU with KVM, and
+Python 3. Tested in WSL Ubuntu 24.04. Toolchain: `qcc -Vgcc_ntox86_64`.
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make                        # ARCH=aarch64le also builds; never run on hardware
+bash bench-qemu.sh live     # then open http://localhost:8000
+bash bench-qemu.sh          # benchmark: results/off.csv, on.csv, lateness.svg
+python3 -m unittest test_live
+python3 record.py           # with the live demo running: rewrites replay.js
+```
+
+## Limits
+
+* Simulated speed and brake signals, not a CAN bus.
+* Live updates sometimes pause for about 3 s under the flood. This is the serial link to the
+  browser: the target keeps counting frames. The page says when the link is late.
+* Raspberry Pi not tested.
+
+MIT licence.

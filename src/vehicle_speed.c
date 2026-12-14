@@ -1,6 +1,11 @@
 /*
  * vehicle_speed.c - resource manager that serves /dev/vehicle/speed.
- * Reading it returns the simulated vehicle speed (km/h) as text.
+ * Reading it returns three numbers as text:
+ *   speed     simulated vehicle speed, km/h
+ *   priority  the priority this thread is running at while it serves the read,
+ *             so inherited priority is measured rather than assumed
+ *   brake_ms  milliseconds since the brake pedal was pressed, -1 if it was not
+ *             (pressed = a CLOCK_MONOTONIC ns value in /dev/shmem/brake)
  *
  * Usage: vehicle_speed [-p prio] [-f] [-n path]
  *   -p prio  run the service thread at this SCHED_FIFO priority (default 10)
@@ -10,6 +15,8 @@
  * STATUS: runs on QNX SDP 8.0 (QEMU x86_64).
  */
 #include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -21,30 +28,49 @@
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
 #include <sys/stat.h>
+#include "../kit/guard.h"
 
 static resmgr_connect_funcs_t connect_funcs;
 static resmgr_io_funcs_t io_funcs;
 static iofunc_attr_t attr;
 
-/* Triangle wave 0..120 km/h over 40 s, so the gauge visibly moves. */
-static int sim_speed(void)
+static int64_t now_ns(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    int t = (int)(ts.tv_sec % 40);
-    return t < 20 ? t * 6 : (40 - t) * 6;
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+/* Triangle wave 0..120 km/h over 40 s, so the gauge visibly moves. */
+static int sim_speed(void)
+{
+    int ms = (int)(now_ns() / 1000000 % 40000);
+    return (ms < 20000 ? ms : 40000 - ms) * 6 / 1000;
+}
+
+/* The lamp stays lit for 2 s after a press. */
+static int brake_ms(void)
+{
+    char buf[24] = { 0 };
+    int fd = open("/dev/shmem/brake", O_RDONLY);
+    if (fd == -1) return -1;
+    ssize_t r = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (r <= 0) return -1;
+    int64_t age = (now_ns() - atoll(buf)) / 1000000;
+    return age >= 0 && age < 2000 ? (int)age : -1;
 }
 
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
 {
-    static char buf[16]; /* static: the reply is sent after we return */
+    static char buf[32]; /* static: the reply is sent after we return */
     int status = iofunc_read_verify(ctp, msg, ocb, NULL);
     if (status != EOK)
         return status;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
 
-    int n = snprintf(buf, sizeof buf, "%d\n", sim_speed());
+    int n = snprintf(buf, sizeof buf, "%d %d %d\n", sim_speed(), guard_current_priority(), brake_ms());
     int off = (int)ocb->offset;
     int nbytes = off >= n ? 0 : n - off;
     if (nbytes > (int)msg->i.nbytes)
@@ -75,7 +101,7 @@ int main(int argc, char **argv)
     if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)
         perror("pthread_setschedparam");
 
-    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | (fixed ? _NTO_CHF_FIXED_PRIORITY : 0));
+    int chid = fixed ? ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY) : guard_channel();
     if (chid == -1) { perror("ChannelCreate"); return EXIT_FAILURE; }
     dispatch_t *dpp = dispatch_create_channel(chid, 0);
     if (dpp == NULL) { perror("dispatch_create_channel"); return EXIT_FAILURE; }

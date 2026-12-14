@@ -11,7 +11,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-COMMANDS = ("hog", "kill", "reset")
+COMMANDS = ("hog", "kill", "brake", "reset")
+FIELDS = ("frame", "speed", "state", "missed", "worst_us", "idle", "prio", "lamp", "brake_ms")
 # The serial input belongs to the target's console shell, so the demo is started
 # by typing into it; bridge then owns that input.
 BOOTED, START = "Starting misc", b"sh /system/etc/cc_live.sh /system/bin\n"
@@ -23,15 +24,15 @@ def type_line(target, data):
 
 
 def parse(line):
-    """'@@ off 61 78 0 2 1500 0' -> (side, dict), else None."""
+    """'@@ off 61 78 0 2 1500 0 10 0 -1' -> (side, dict of FIELDS), else None."""
     p = line.split()
-    if len(p) != 8 or p[0] != "@@" or p[1] not in ("off", "on"):
+    if len(p) != 2 + len(FIELDS) or p[0] != "@@" or p[1] not in ("off", "on"):
         return None
     try:
-        frame, speed, state, missed, worst, idle = map(int, p[2:])
+        values = [int(v) for v in p[2:]]
     except ValueError:
         return None
-    return p[1], {"frame": frame, "speed": speed, "state": state, "missed": missed, "worst_us": worst, "idle": idle}
+    return p[1], dict(zip(FIELDS, values))
 
 
 def main(argv):
@@ -64,10 +65,13 @@ def main(argv):
             pass
 
         def do_GET(self):
-            if self.path == "/":
-                body = page.read_bytes()
+            path = self.path.split("?")[0]
+            replay = page.with_name("replay.js")
+            if path == "/" or (path == "/replay.js" and replay.is_file()):
+                body = (page if path == "/" else replay).read_bytes()
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
+                kind = "text/html" if path == "/" else "text/javascript"
+                self.send_header("Content-Type", f"{kind}; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)

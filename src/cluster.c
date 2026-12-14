@@ -24,6 +24,7 @@
 #include <unistd.h>
 #include <sys/neutrino.h>
 #include <sys/siginfo.h>
+#include "../kit/guard.h"
 
 #define PERIOD_NS 16666667LL /* 60 Hz */
 #define CODE_TICK (_PULSE_CODE_MINAVAIL + 1)
@@ -33,15 +34,6 @@ static int64_t now_ns(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
-}
-
-/* Time out the next blocking kernel call after one frame period. Measured
- * limit: with the service starved (inheritance off) the call still returned
- * only when the CPU flood paused (~486 ms), so this alone does not keep frames. */
-static void arm_timeout(void)
-{
-    uint64_t ns = PERIOD_NS;
-    TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &ns, NULL);
 }
 
 int main(int argc, char **argv)
@@ -72,7 +64,7 @@ int main(int argc, char **argv)
     FILE *csv = fopen(out, "w");
     if (!csv) { perror("fopen"); return EXIT_FAILURE; }
     if (live) setvbuf(csv, NULL, _IOLBF, 0);
-    fprintf(csv, "frame,lateness_us,read_us,speed,missed,state\n");
+    fprintf(csv, "frame,lateness_us,read_us,speed,missed,state,prio,brake_ms\n");
 
     int fd = -1; /* opened in the loop, so a restarted service is picked up */
     int64_t start = now_ns();
@@ -86,25 +78,27 @@ int main(int argc, char **argv)
 
         int64_t t0 = now_ns();
         int speed = -1; /* -1 = NO SIGNAL */
+        int sprio = -1, brake = -1; /* as reported by the service */
         int timed_out = 0;
         if (fd < 0) {
-            arm_timeout();
+            guard_timeout(PERIOD_NS);
             fd = open(dev, O_RDONLY);
             if (fd == -1 && errno == ETIMEDOUT) timed_out = 1;
         }
         if (fd >= 0) {
-            char buf[16];
+            char buf[32];
             ssize_t r = -1;
             /* lseek is a message of its own, so it needs its own bound
              * (not pread(): io_read rejects its xtype) */
-            arm_timeout();
+            guard_timeout(PERIOD_NS);
             if (lseek(fd, 0, SEEK_SET) == 0) {
-                arm_timeout();
+                guard_timeout(PERIOD_NS);
                 r = read(fd, buf, sizeof buf - 1);
             }
             if (r > 0) {
                 buf[r] = 0;
-                speed = atoi(buf);
+                if (sscanf(buf, "%d %d %d", &speed, &sprio, &brake) != 3)
+                    speed = -1;
             } else if (r == -1 && errno == ETIMEDOUT) {
                 timed_out = 1; /* service alive but starved */
             } else {
@@ -118,8 +112,8 @@ int main(int argc, char **argv)
         int64_t lateness = t1 - (start + n * PERIOD_NS);
         int miss = timed_out || lateness > PERIOD_NS;
         missed += miss;
-        fprintf(csv, "%ld,%lld,%lld,%d,%d,%d\n", n, (long long)(lateness / 1000),
-                (long long)((t1 - t0) / 1000), speed, miss, state);
+        fprintf(csv, "%ld,%lld,%lld,%d,%d,%d,%d,%d\n", n, (long long)(lateness / 1000),
+                (long long)((t1 - t0) / 1000), speed, miss, state, sprio, brake);
 
         if (n % 30 == 0) { /* 2 Hz text gauge */
             printf("\rSPEED %3d km/h  missed %ld/%ld   ", speed, missed, n);
