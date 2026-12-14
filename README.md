@@ -35,7 +35,7 @@ Each car brakes only after its measured QNX brake lamp delay; a delay over 200 m
 | Frames missed in one flood | 232 | 0 |
 | Brake lamp lit after | 413 ms | 8 ms |
 | Service priority while serving | 10 | 30 |
-| After the service is killed | no signal until a person restarts it | HAM restarts it, no frame deadline missed |
+| After the service is killed | no signal until a person restarts it | HAM restarts it, 1 frame lost |
 
 Brake and priority figures come from the recorded run in `replay.js`.
 The 30 s benchmark (`results/`) misses about 290 of 1800 frames without protection and 0 with it.
