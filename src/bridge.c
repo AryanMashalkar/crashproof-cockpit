@@ -7,7 +7,7 @@
  * idle = reports in a row with no new frame. Counted here, so a slow serial link
  * cannot make a healthy side look frozen.
  * brake_delay_ms = how long after the press the lamp first lit, -1 if it has not.
- * Reads commands, one per line: hog, kill, brake, reset.
+ * Reads commands, one per line: hog, kill, brake, reset, obs1..obs7.
  *
  * Runs on CPU 1 above everything else, so reporting never disturbs the
  * experiment on CPU 0.
@@ -27,7 +27,8 @@ struct side {
     FILE *f;
     long frame, missed, idle;
     int prio, lamp, delay, last_ms;
-    int speed, state;
+    int speed, state, obs_id, car_lane;
+    long obs_ms;
 };
 
 static void report(struct side *s)
@@ -43,12 +44,17 @@ static void report(struct side *s)
             break;
         }
         long frame, late, read_us;
-        int speed, missed, state, prio, ms;
-        if (sscanf(line, "%ld,%ld,%ld,%d,%d,%d,%d,%d", &frame, &late, &read_us, &speed, &missed, &state, &prio, &ms) != 8)
+        int speed, missed, state, prio, ms, obs_id, car_lane;
+        long obs_ms;
+        if (sscanf(line, "%ld,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%ld", &frame, &late, &read_us, &speed, &missed, &state,
+                   &prio, &ms, &obs_id, &car_lane, &obs_ms) != 11)
             continue;
         s->frame = frame;
         s->speed = speed;
         s->state = state;
+        s->obs_id = obs_id;
+        s->car_lane = car_lane;
+        s->obs_ms = obs_ms;
         s->missed += missed;
         if (state == 0) { /* a failed read says nothing about priority or brake */
             s->prio = prio;
@@ -60,8 +66,8 @@ static void report(struct side *s)
         if (late > worst) worst = late;
     }
     s->idle = s->frame == before ? s->idle + 1 : 0;
-    printf("@@ %s %ld %d %d %ld %ld %ld %d %d %d\n", s->name, s->frame, s->speed, s->state, s->missed, worst, s->idle,
-           s->prio, s->lamp, s->delay);
+    printf("@@ %s %ld %d %d %ld %ld %ld %d %d %d %d %d %ld\n", s->name, s->frame, s->speed, s->state, s->missed, worst, s->idle,
+           s->prio, s->lamp, s->delay, s->obs_id, s->car_lane, s->obs_ms);
 }
 
 int main(void)
@@ -70,8 +76,9 @@ int main(void)
     struct sched_param sp = { .sched_priority = 40 };
     pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
 
-    struct side off = { .name = "off", .file = "/dev/shmem/off.csv", .delay = -1, .last_ms = -1 };
-    struct side on = { .name = "on", .file = "/dev/shmem/on.csv", .delay = -1, .last_ms = -1 };
+    struct side off = { .name = "off", .file = "/dev/shmem/off.csv", .delay = -1, .last_ms = -1, .car_lane = 1, .obs_ms = -1 };
+    struct side on = { .name = "on", .file = "/dev/shmem/on.csv", .delay = -1, .last_ms = -1, .car_lane = 1, .obs_ms = -1 };
+    int obs_seq = 0;
     char cmd[32];
     size_t len = 0;
     time_t flood_end = 0;
@@ -101,6 +108,14 @@ int main(void)
                 FILE *f = fopen("/dev/shmem/brake", "w");
                 if (f) {
                     fprintf(f, "%lld", now.tv_sec * 1000000000LL + now.tv_nsec);
+                    fclose(f);
+                }
+            } else if (!strncmp(cmd, "obs", 3) && cmd[3] >= '1' && cmd[3] <= '7' && !cmd[4]) {
+                struct timespec now;
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                FILE *f = fopen("/dev/shmem/obstacle", "w");
+                if (f) {
+                    fprintf(f, "%lld %d %d", now.tv_sec * 1000000000LL + now.tv_nsec, cmd[3] - '0', ++obs_seq);
                     fclose(f);
                 }
             } else if (!strcmp(cmd, "kill"))

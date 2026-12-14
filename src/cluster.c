@@ -12,6 +12,7 @@
  *
  * STATUS: runs on QNX SDP 8.0 (QEMU x86_64).
  */
+#include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -36,8 +37,21 @@ static int64_t now_ns(void)
     return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
+/* Keep the lane if it is clear, else move to a clear neighbour.
+ * Returning the same, blocked lane means: brake. */
+static int choose_lane(int lane, int mask)
+{
+    if (!(mask & 1 << lane)) return lane;
+    if (lane > 0 && !(mask & 1 << (lane - 1))) return lane - 1;
+    if (lane < 2 && !(mask & 1 << (lane + 1))) return lane + 1;
+    return lane;
+}
+
 int main(int argc, char **argv)
 {
+    assert(choose_lane(1, 2) == 0 && choose_lane(0, 1) == 1 && choose_lane(1, 7) == 1 && choose_lane(0, 3) == 0);
+    int car_lane = 1, seen = 0;
+    long long obs_ms = -1; /* drop to decision, for obstacle `seen` */
     int prio = 30, seconds = 60, live = 0, c;
     const char *out = "cluster.csv", *dev = "/dev/vehicle/speed";
     while ((c = getopt(argc, argv, "p:s:o:d:l")) != -1) {
@@ -64,7 +78,7 @@ int main(int argc, char **argv)
     FILE *csv = fopen(out, "w");
     if (!csv) { perror("fopen"); return EXIT_FAILURE; }
     if (live) setvbuf(csv, NULL, _IOLBF, 0);
-    fprintf(csv, "frame,lateness_us,read_us,speed,missed,state,prio,brake_ms\n");
+    fprintf(csv, "frame,lateness_us,read_us,speed,missed,state,prio,brake_ms,obs_id,car_lane,obs_ms\n");
 
     int fd = -1; /* opened in the loop, so a restarted service is picked up */
     int64_t start = now_ns();
@@ -86,7 +100,7 @@ int main(int argc, char **argv)
             if (fd == -1 && errno == ETIMEDOUT) timed_out = 1;
         }
         if (fd >= 0) {
-            char buf[32];
+            char buf[64];
             ssize_t r = -1;
             /* lseek is a message of its own, so it needs its own bound
              * (not pread(): io_read rejects its xtype) */
@@ -97,8 +111,15 @@ int main(int argc, char **argv)
             }
             if (r > 0) {
                 buf[r] = 0;
-                if (sscanf(buf, "%d %d %d", &speed, &sprio, &brake) != 3)
+                int id, mask;
+                long long age;
+                if (sscanf(buf, "%d %d %d %d %d %lld", &speed, &sprio, &brake, &id, &mask, &age) != 6)
                     speed = -1;
+                else if (id > 0 && id != seen) { /* the driving decision is made here */
+                    seen = id;
+                    obs_ms = age;
+                    car_lane = choose_lane(car_lane, mask);
+                }
             } else if (r == -1 && errno == ETIMEDOUT) {
                 timed_out = 1; /* service alive but starved */
             } else {
@@ -112,8 +133,8 @@ int main(int argc, char **argv)
         int64_t lateness = t1 - (start + n * PERIOD_NS);
         int miss = timed_out || lateness > PERIOD_NS;
         missed += miss;
-        fprintf(csv, "%ld,%lld,%lld,%d,%d,%d,%d,%d\n", n, (long long)(lateness / 1000),
-                (long long)((t1 - t0) / 1000), speed, miss, state, sprio, brake);
+        fprintf(csv, "%ld,%lld,%lld,%d,%d,%d,%d,%d,%d,%d,%lld\n", n, (long long)(lateness / 1000),
+                (long long)((t1 - t0) / 1000), speed, miss, state, sprio, brake, seen, car_lane, obs_ms);
 
         if (n % 30 == 0) { /* 2 Hz text gauge */
             printf("\rSPEED %3d km/h  missed %ld/%ld   ", speed, missed, n);

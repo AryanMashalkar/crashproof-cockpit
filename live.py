@@ -11,8 +11,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-COMMANDS = ("hog", "kill", "brake", "reset")
-FIELDS = ("frame", "speed", "state", "missed", "worst_us", "idle", "prio", "lamp", "brake_ms")
+COMMANDS = ("hog", "kill", "brake", "reset") + tuple(f"obs{m}" for m in range(1, 8))
+FIELDS = ("frame", "speed", "state", "missed", "worst_us", "idle", "prio", "lamp", "brake_ms",
+          "obs_id", "lane", "obs_ms")
 # The serial input belongs to the target's console shell, so the demo is started
 # by typing into it; bridge then owns that input.
 BOOTED, START = "Starting misc", b"sh /system/etc/cc_live.sh /system/bin\n"
@@ -67,10 +68,13 @@ def main(argv):
         def do_GET(self):
             path = self.path.split("?")[0]
             replay = page.with_name("replay.js")
-            if path == "/" or (path == "/replay.js" and replay.is_file()):
-                body = (page if path == "/" else replay).read_bytes()
+            if path in ("/", "/game.html") or (path == "/replay.js" and replay.is_file()):
+                file = replay if path == "/replay.js" else page if path == "/" else page.with_name("game.html")
+                if not file.is_file():
+                    return self.send_error(404)
+                body = file.read_bytes()
                 self.send_response(200)
-                kind = "text/html" if path == "/" else "text/javascript"
+                kind = "text/javascript" if file == replay else "text/html"
                 self.send_header("Content-Type", f"{kind}; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

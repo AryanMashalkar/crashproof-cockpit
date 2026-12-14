@@ -7,6 +7,9 @@
  *   brake_ms  milliseconds since the brake pedal was pressed, -1 if it was not
  *             (pressed = a CLOCK_MONOTONIC ns value in /dev/shmem/brake)
  *
+ *   obstacle  id, blocked-lane mask and age in ms of the last obstacle dropped
+ *             ("ns mask id" in /dev/shmem/obstacle), 0 0 -1 if there is none
+ *
  * Usage: vehicle_speed [-p prio] [-f] [-n path]
  *   -p prio  run the service thread at this SCHED_FIFO priority (default 10)
  *   -f       create the channel with _NTO_CHF_FIXED_PRIORITY, which turns
@@ -69,9 +72,23 @@ static int brake_ms(int64_t age)
     return age >= 0 && age < 2500 ? (int)age : -1;
 }
 
+static void obstacle(int *id, int *mask, int64_t *age)
+{
+    char buf[48] = { 0 };
+    long long ns;
+    *id = *mask = 0;
+    *age = -1;
+    int fd = open("/dev/shmem/obstacle", O_RDONLY);
+    if (fd == -1) return;
+    ssize_t r = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (r > 0 && sscanf(buf, "%lld %d %d", &ns, mask, id) == 3)
+        *age = (now_ns() - ns) / 1000000;
+}
+
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
 {
-    static char buf[32]; /* static: the reply is sent after we return */
+    static char buf[64]; /* static: the reply is sent after we return */
     int status = iofunc_read_verify(ctp, msg, ocb, NULL);
     if (status != EOK)
         return status;
@@ -79,7 +96,11 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
         return ENOSYS;
 
     int64_t age = brake_age_ms();
-    int n = snprintf(buf, sizeof buf, "%d %d %d\n", sim_speed(age), guard_current_priority(), brake_ms(age));
+    int id, mask;
+    int64_t obs_age;
+    obstacle(&id, &mask, &obs_age);
+    int n = snprintf(buf, sizeof buf, "%d %d %d %d %d %lld\n", sim_speed(age), guard_current_priority(),
+                     brake_ms(age), id, mask, (long long)obs_age);
     int off = (int)ocb->offset;
     int nbytes = off >= n ? 0 : n - off;
     if (nbytes > (int)msg->i.nbytes)
