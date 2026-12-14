@@ -6,6 +6,9 @@ QNX Global Hackathon 2026, Automotive & Mobility.
 
 **See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
 
+The road above each dashboard is simulated (72 km/h, wall 29 m ahead at the press, 8 m/s² braking).
+Each car brakes only after its measured QNX brake lamp delay; a delay over 200 ms hits the wall.
+
 ## Measured (QNX SDP 8.0, QEMU x86_64)
 
 | Under the same attack | No protection | Protected |

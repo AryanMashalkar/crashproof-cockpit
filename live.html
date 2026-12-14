@@ -38,6 +38,18 @@
   h2 { font-size: clamp(28px, 4.6vh, 44px); line-height: 1.1; }
   .title p, figcaption, .lamp, dt, .tape p { color: var(--dim); }
 
+  /* simulated road: the car brakes only once its real lamp delay is known */
+  .road { display: block; width: 100%; height: 7vh; min-height: 46px; flex: none; border-radius: 8px; background: #14161a; border: 2px solid #232830; }
+  .road .lane { stroke: #6b7482; stroke-width: 2; stroke-dasharray: 16 14; }
+  .road .wall { fill: var(--red); visibility: hidden; }
+  .road.armed .wall { visibility: visible; }
+  .road .car { fill: var(--ink); }
+  .road .rear { fill: #5a1419; }
+  .road .car.braking .rear { fill: #ff2035; }
+  .road text { fill: var(--dim); font-size: 17px; }
+  .road.stopped text { fill: var(--ok); font-weight: 700; }
+  .road.crashed text { fill: #ff7a83; font-weight: 700; }
+  .road.crashed .car { fill: var(--red); }
   .gauges { flex: 1; min-height: 0; display: grid; gap: 4px 10px; grid-template: minmax(0, 1fr) / clamp(56px, min(11vh, 6.4vw), 100px) minmax(0, 1fr) clamp(114px, 13vw, 260px);
             grid-template-areas: "lamps dial side"; }
   .lamps { grid-area: lamps; align-self: center; display: flex; flex-direction: column; align-items: center; gap: 3vh; }
@@ -96,6 +108,7 @@
   canvas { display: block; width: 100%; height: 18px; border-radius: 3px; background: #000; border: 1px solid #2d323b; }
 
   footer { display: flex; flex-direction: column; align-items: center; gap: .8vh; text-align: center; }
+  .note { color: var(--dim); }
   #say { min-height: 1.3em; font-size: 1.2em; text-wrap: balance; }
   /* the switch bank */
   nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; padding: 8px 10px 10px;
@@ -154,6 +167,7 @@
 <main></main>
 
 <footer>
+  <p class="note">The road is simulated: 72 km/h, wall 29 m ahead at the press. The brake lamp delay that decides the result is measured on QNX.</p>
   <p id="say" aria-live="polite">Both dashboards draw 60 frames a second from the same kind of speed service.</p>
   <nav aria-label="Attacks">
     <button data-cmd="hog">Flood the CPU</button>
@@ -167,6 +181,12 @@
 <template id="cockpit">
   <section class="cockpit">
     <div class="title"><h2></h2><p></p></div>
+    <svg class="road" viewBox="0 0 400 56" role="img">
+      <line class="lane" x1="0" y1="50" x2="400" y2="50"/>
+      <rect class="wall" x="350" y="14" width="14" height="36"/>
+      <g class="car"><path d="M4 44V34l10-2 8-10h22l10 10 8 2v10Z"/><rect class="rear" x="1" y="33" width="6" height="7"/><circle cx="17" cy="45" r="6"/><circle cx="50" cy="45" r="6"/></g>
+      <text x="8" y="16"></text>
+    </svg>
     <div class="gauges">
       <div class="lamps">
         <span class="lamp brake"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9"/><path d="M16 11v6M16 21v.2M5 8a14 14 0 0 0 0 16M27 8a14 14 0 0 1 0 16"/></svg>Brake</span>
@@ -228,6 +248,45 @@ const svg = (tag, attrs) => {
   return el;
 };
 
+// metres, seconds. The wall leaves 4 m of slack, so a lamp later than 200 ms hits it.
+const SPEED = 20, DECEL = 8, WALL = 29, CAR_PX = 60, WALL_PX = 350;
+function position(t, delay) { // delay = Infinity when the lamp never lit
+  const braking = Math.max(0, Math.min(t - delay, SPEED / DECEL));
+  return Math.min(WALL, SPEED * Math.min(t, delay + braking) - DECEL * braking * braking / 2);
+}
+function outcome(delay) {
+  const stop = SPEED * delay + SPEED * SPEED / (2 * DECEL);
+  if (stop <= WALL) return { hit: false, text: `Stopped ${(WALL - stop).toFixed(1)} m short` };
+  const v = Math.sqrt(SPEED * SPEED - 2 * DECEL * Math.max(0, WALL - SPEED * delay));
+  return { hit: true, text: `Hit the wall at ${Math.round(v * 3.6)} km/h` };
+}
+console.assert(!outcome(.005).hit && outcome(.404).text === 'Hit the wall at 29 km/h', 'road: measured delays');
+console.assert(outcome(Infinity).text === 'Hit the wall at 72 km/h' && position(9, Infinity) === WALL, 'road: no lamp');
+
+function placeCar(v, metres) { $('.car', v.el).setAttribute('transform', `translate(${metres / WALL * (WALL_PX - CAR_PX)} 0)`); }
+function resetRoad(v, armed) {
+  cancelAnimationFrame(v.frame);
+  v.driving = armed;
+  $('.road', v.el).setAttribute('class', armed ? 'road armed' : 'road');
+  $('.car', v.el).classList.remove('braking');
+  $('.road text', v.el).textContent = armed ? 'Braking...' : 'Press the brake: a wall appears';
+  placeCar(v, 0);
+}
+function drive(v, delay) {
+  v.driving = false;
+  const start = performance.now();
+  const step = now => {
+    const t = (now - start) / 1000, x = position(t, delay);
+    placeCar(v, x);
+    $('.car', v.el).classList.toggle('braking', t >= delay);
+    if (x < WALL && t < delay + SPEED / DECEL) { v.frame = requestAnimationFrame(step); return; }
+    const end = outcome(delay);
+    $('.road', v.el).classList.add(end.hit ? 'crashed' : 'stopped');
+    $('.road text', v.el).textContent = end.text;
+  };
+  v.frame = requestAnimationFrame(step);
+}
+
 const view = {};
 for (const [side, [name, how]] of Object.entries(SIDES)) {
   const el = $('#cockpit').content.firstElementChild.cloneNode(true);
@@ -246,8 +305,10 @@ for (const [side, [name, how]] of Object.entries(SIDES)) {
       $('.marks', el).append(t);
     }
   }
+  $('.road', el).setAttribute('aria-label', name + ': simulated road');
   $('main').append(el);
   view[side] = { el, history: [] };
+  resetRoad(view[side], false);
 }
 
 function draw(side, d) {
@@ -274,6 +335,9 @@ function draw(side, d) {
   const never = d.brake_ms < 0 && pressedAt && Date.now() - pressedAt > 1500;
   delay.textContent = d.brake_ms >= 0 ? d.brake_ms + ' ms' : never ? 'Never' : '--';
   delay.classList.toggle('bad', never || d.brake_ms > 100);
+  // lamp === 1 skips a report still carrying the previous press
+  if (v.driving && d.brake_ms >= 0 && d.lamp === 1) drive(v, d.brake_ms / 1000);
+  else if (v.driving && never) drive(v, Infinity);
 
   v.history.push(state);
   if (v.history.length > 150) v.history.shift();
@@ -289,7 +353,10 @@ let live = false, floodUntil = 0, pressedAt = 0, offState = 0, timers = [];
 
 function announce(cmd) {
   $('#say').textContent = SAY[cmd];
-  if (cmd === 'brake') pressedAt = Date.now();
+  if (cmd === 'brake') {
+    pressedAt = Date.now();
+    for (const side in view) resetRoad(view[side], true);
+  }
   if (cmd === 'hog') floodUntil = Date.now() + FLOOD_S * 1000;
 }
 function send(cmd) {
@@ -302,7 +369,7 @@ function refreshButtons() {
   const left = Math.ceil((floodUntil - Date.now()) / 1000);
   for (const b of buttons) {
     const cmd = b.dataset.cmd;
-    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'reset' && offState !== 2);
+    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'reset' && offState !== 2) || (cmd === 'brake' && Date.now() - pressedAt < 4000);
     if (cmd === 'hog') b.textContent = left > 0 ? `Flooding, ${left} s` : 'Flood the CPU';
   }
 }
@@ -325,7 +392,7 @@ function show(data) {
 function startReplay() {
   replayTimers.forEach(clearTimeout);
   if (!window.REPLAY) { $('#mode').textContent = 'No target and no recording'; return; }
-  for (const side in view) view[side].history = [];
+  for (const side in view) { view[side].history = []; resetRoad(view[side], false); }
   floodUntil = pressedAt = 0;
   $('#mode').textContent = 'Recording of a real QNX run';
   $('#mode').className = 'replay';
