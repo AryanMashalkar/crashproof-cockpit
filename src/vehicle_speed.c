@@ -2,13 +2,12 @@
  * vehicle_speed.c - resource manager that serves /dev/vehicle/speed.
  * Reading it returns the simulated vehicle speed (km/h) as text.
  *
- * Usage: vehicle_speed [-p prio] [-f]
+ * Usage: vehicle_speed [-p prio] [-f] [-n path]
  *   -p prio  run the service thread at this SCHED_FIFO priority (default 10)
  *   -f       create the channel with _NTO_CHF_FIXED_PRIORITY, which turns
  *            OFF priority inheritance from the client (the "protection off" case)
  *
- * STATUS: written, NOT yet compiled or run on QNX. Check the API names
- * (dispatch_create_channel, _NTO_CHF_FIXED_PRIORITY) against the 8.0 docs.
+ * STATUS: runs on QNX SDP 8.0 (QEMU x86_64).
  */
 #include <errno.h>
 #include <pthread.h>
@@ -18,8 +17,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/iofunc.h>  /* before dispatch.h, else RESMGR_OCB_T is void */
 #include <sys/dispatch.h>
-#include <sys/iofunc.h>
 #include <sys/neutrino.h>
 #include <sys/stat.h>
 
@@ -63,17 +62,20 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
 int main(int argc, char **argv)
 {
     int prio = 10, fixed = 0, c;
-    while ((c = getopt(argc, argv, "p:f")) != -1) {
+    const char *path = "/dev/vehicle/speed";
+    while ((c = getopt(argc, argv, "p:fn:")) != -1) {
         if (c == 'p') prio = atoi(optarg);
         else if (c == 'f') fixed = 1;
+        else if (c == 'n') path = optarg;
         else return EXIT_FAILURE;
     }
 
+    ThreadCtl(_NTO_TCTL_RUNMASK, (void *)1); /* CPU 0: the hog must compete on one core */
     struct sched_param sp = { .sched_priority = prio };
     if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)
         perror("pthread_setschedparam");
 
-    int chid = ChannelCreate(fixed ? _NTO_CHF_FIXED_PRIORITY : 0);
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | (fixed ? _NTO_CHF_FIXED_PRIORITY : 0));
     if (chid == -1) { perror("ChannelCreate"); return EXIT_FAILURE; }
     dispatch_t *dpp = dispatch_create_channel(chid, 0);
     if (dpp == NULL) { perror("dispatch_create_channel"); return EXIT_FAILURE; }
@@ -85,7 +87,7 @@ int main(int argc, char **argv)
 
     resmgr_attr_t rattr;
     memset(&rattr, 0, sizeof rattr);
-    if (resmgr_attach(dpp, &rattr, "/dev/vehicle/speed", _FTYPE_ANY, 0,
+    if (resmgr_attach(dpp, &rattr, path, _FTYPE_ANY, 0,
                       &connect_funcs, &io_funcs, &attr) == -1) {
         perror("resmgr_attach");
         return EXIT_FAILURE;

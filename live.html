@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break My Cockpit</title>
+<style>
+  body { margin: 0; padding: 24px; background: #0b0e13; color: #e8ecf2; font: 16px system-ui, sans-serif; text-align: center; }
+  main { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+  section { flex: 1 1 320px; max-width: 460px; border: 3px solid #2a3140; border-radius: 16px; padding: 16px; }
+  section.stale { border-color: #e0a100; }
+  section.dead { border-color: #e5484d; }
+  .speed { font: 700 112px/1.1 ui-monospace, monospace; }
+  .stale .speed { color: #e0a100; }
+  .dead .speed { color: #e5484d; font-size: 56px; line-height: 2.2; }
+  .state { font-weight: 700; letter-spacing: .08em; }
+  button { font: inherit; font-weight: 700; margin: 24px 8px 0; padding: 14px 22px; border-radius: 10px; border: 0; cursor: pointer; }
+</style>
+<h1>Break My Cockpit</h1>
+<p>Same QNX system, same attack. Which speedometer survives?</p>
+<p id="link" role="alert" hidden>Link to the target is delayed. Gauges show the last report.</p>
+<main>
+  <section id="off"><h2>Unprotected</h2><div class="speed">--</div><div class="state" aria-live="polite">WAITING</div><p>Missed frames: <b class="missed">0</b></p></section>
+  <section id="on"><h2>Protected</h2><div class="speed">--</div><div class="state" aria-live="polite">WAITING</div><p>Missed frames: <b class="missed">0</b></p></section>
+</main>
+<button data-cmd="hog">Flood the CPU (8 s)</button>
+<button data-cmd="kill">Kill the speed service</button>
+<button data-cmd="reset">Repair unprotected side</button>
+<script>
+// Reports (about 100 ms each) without a new frame before a side counts as frozen.
+const STALE_REPORTS = 3;
+let data = {}, raw = '', changedAt = performance.now();
+const events = new EventSource('/events');
+events.onmessage = e => {
+  if (e.data !== raw) { raw = e.data; data = JSON.parse(raw); changedAt = performance.now(); }
+};
+setInterval(() => {
+  // a late link says nothing about either side, so their states stay as last reported
+  document.getElementById('link').hidden = performance.now() - changedAt < 500;
+  for (const side of ['off', 'on']) {
+    const d = data[side], el = document.getElementById(side);
+    if (!d) continue;
+    const state = d.idle >= STALE_REPORTS || d.state === 1 ? 'STALE' : d.state === 2 ? 'NO SIGNAL' : 'OK';
+    el.className = state === 'OK' ? '' : state === 'STALE' ? 'stale' : 'dead';
+    // a frozen cluster keeps showing its last number, as a real one would
+    if (state === 'OK') el.querySelector('.speed').textContent = d.speed;
+    if (state === 'NO SIGNAL') el.querySelector('.speed').textContent = state;
+    el.querySelector('.state').textContent = state;
+    el.querySelector('.missed').textContent = d.missed;
+  }
+}, 50);
+for (const b of document.querySelectorAll('button'))
+  b.onclick = () => fetch('/cmd/' + b.dataset.cmd, { method: 'POST' });
+</script>

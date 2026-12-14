@@ -5,11 +5,13 @@ CC = qcc -Vgcc_nto$(ARCH)
 CFLAGS = -Wall -O2
 BIN = build/$(ARCH)
 
-all: $(BIN)/vehicle_speed $(BIN)/cluster $(BIN)/hog
+all: $(BIN)/vehicle_speed $(BIN)/cluster $(BIN)/hog $(BIN)/ham_guard $(BIN)/bridge
+
+$(BIN)/ham_guard: LDLIBS = -lham
 
 $(BIN)/%: src/%.c
 	@mkdir -p $(BIN)
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 
 clean:
 	rm -rf build
