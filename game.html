@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break My Cockpit: Road Test</title>
+<style>
+  :root { --bg:#1a1024; --panel:#271836; --line:#4a3160; --ink:#fff3dc; --dim:#c3aed3; --gold:#ffb52e; --coral:#ff5d48; --mint:#3fe0b0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--bg); }
+  body { height: 100vh; height: 100dvh; min-height: 540px; display: grid; grid-template-rows: auto minmax(0,1fr) auto auto; gap: 8px; padding: 8px 14px 6px;
+         color: var(--ink); font: 15px/1.25 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; }
+  h1 { font-size: 28px; font-style: italic; text-transform: uppercase; line-height: 1; text-shadow: 3px 3px 0 #b3245c; }
+  h1 span { color: var(--gold); }
+  header p { color: var(--dim); }
+  #badge { margin-left: auto; border: 2px solid var(--line); border-radius: 99px; padding: 3px 12px; }
+  #badge::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: var(--dim); }
+  #badge.live::before { background: var(--mint); }
+  #badge.late::before, #badge.practice::before { background: var(--gold); }
+  main { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 0; }
+  section { display: grid; grid-template-rows: auto minmax(0,1fr) auto auto; min-height: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 12px; border-bottom: 4px solid var(--coral); }
+  #on .top { border-color: var(--mint); }
+  h2 { font-size: 21px; text-transform: uppercase; font-style: italic; }
+  .score b { font-size: 22px; margin-left: 4px; }
+  .score .ok { color: var(--mint); margin-right: 12px; } .score .bad { color: var(--coral); }
+  .road { position: relative; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
+  .said { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; background: #1a1024dd; border: 2px solid var(--line); border-radius: 8px; padding: 2px 12px; font-size: 18px; }
+  .said:empty { display: none; }
+  dl { display: grid; grid-template-columns: repeat(4,1fr); text-align: center; border-top: 2px solid var(--line); }
+  dl div { padding: 3px 4px; }
+  dt { color: var(--dim); font-size: 12px; }
+  dd { font-size: 19px; font-weight: 700; }
+  dd.warn { color: var(--gold); } dd.bad { color: var(--coral); }
+  ol { list-style: none; display: flex; gap: 4px; padding: 3px 8px 5px; min-height: 29px; overflow: hidden; }
+  ol li { flex: none; border-radius: 5px; padding: 0 7px; font-size: 13px; line-height: 20px; background: var(--mint); color: #05261c; font-weight: 700; }
+  ol li.x { background: var(--coral); color: #2c0500; }
+  ol:empty::before { content: "No turns yet"; color: var(--dim); font-size: 13px; }
+  #banner { position: absolute; left: 50%; top: 44%; transform: translate(-50%,-50%); width: max-content; max-width: 92%; text-align: center; pointer-events: none;
+            background: var(--ink); color: #241234; border-radius: 12px; border: 3px solid var(--gold); box-shadow: 0 8px 0 #0007; padding: 8px 22px; font-size: 22px; font-weight: 700; font-style: italic; }
+  #banner:empty { display: none; }
+  nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+  button { font: inherit; font-size: 16px; color: var(--ink); background: #3b2552; border: 2px solid #6d4a8c; border-bottom-width: 5px; border-radius: 10px; padding: 6px 13px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #4d3169; }
+  button:active:not(:disabled) { border-bottom-width: 2px; transform: translateY(3px); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  button.hot { background: #b3245c; border-color: #ff6a9c; }
+  button.go { background: var(--gold); color: #2a1600; border-color: #9a6500; font-weight: 700; }
+  button.go:hover:not(:disabled) { background: #ffc85e; }
+  kbd { font: inherit; font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-left: 6px; opacity: .75; }
+  nav .sep { width: 2px; height: 30px; background: var(--line); }
+  footer { text-align: center; color: var(--dim); font-size: 13px; }
+  a { color: var(--gold); margin-left: 12px; }
+  dialog { margin: auto; max-width: min(560px, 92vw); color: var(--ink); background: var(--panel); border: 3px solid var(--gold); border-radius: 18px; padding: 22px 28px; font-size: 17px; }
+  dialog::backdrop { background: #0d0614cc; }
+  dialog h2 { font-size: 38px; line-height: 1; margin-bottom: 10px; text-shadow: 3px 3px 0 #b3245c; }
+  dialog ul { margin: 12px 0 18px 20px; } dialog li { margin-bottom: 6px; }
+  @media (max-width: 900px) {
+    body { height: auto; }
+    main { grid-template-columns: 1fr; }
+    section { grid-template-rows: auto 320px auto auto; }
+    #banner { position: fixed; }
+    header p, nav .sep { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Break My <span>Cockpit</span></h1>
+  <p>Road Test. QNX drives both cars. You attack them.</p>
+  <div id="badge" role="status">Connecting</div>
+  <button id="help" type="button">How to play</button>
+</header>
+
+<main>
+  <section id="off"></section>
+  <section id="on"></section>
+  <div id="banner" role="status"></div>
+</main>
+
+<nav aria-label="Attacks">
+  <button type="button" data-mask="1">Drop left<kbd>1</kbd></button>
+  <button type="button" data-mask="2">Drop middle<kbd>2</kbd></button>
+  <button type="button" data-mask="4">Drop right<kbd>3</kbd></button>
+  <button type="button" data-mask="7">Roadblock<kbd>4</kbd></button>
+  <span class="sep"></span>
+  <button type="button" id="hog" class="hot">Flood the CPU<kbd>F</kbd></button>
+  <button type="button" id="kill" class="hot">Kill speed service<kbd>K</kbd></button>
+  <button type="button" id="fix">Repair unprotected<kbd>R</kbd></button>
+  <span class="sep"></span>
+  <button type="button" id="auto" class="go">Auto attack (8 turns)</button>
+</nav>
+
+<footer>Road and physics are simulated. The decision and its delay come from QNX.<a href="/">Lab view</a></footer>
+
+<dialog id="intro">
+  <h2>Road Test</h2>
+  <p>Two identical cars at 72 km/h. A real-time OS does all the steering and braking. You never touch the wheel: your job is to make it fail.</p>
+  <ul>
+    <li>Click a lane, or press <b>1 2 3</b>, to drop an obstacle on both roads. <b>4</b> blocks every lane.</li>
+    <li><b>F</b> floods the CPU for 8 seconds. <b>K</b> kills the speed service. <b>R</b> repairs the unprotected car.</li>
+    <li>A car survives if QNX decides within <b>200 ms</b>. Later than that, it crashes.</li>
+  </ul>
+  <form method="dialog"><button class="go" autofocus>Start attacking</button></form>
+</dialog>
+
+<script>
+'use strict';
+const LIMIT_MS = 200;
+// Pure: does a car that has to react survive a decision this late?
+function outcome(delayMs) { return delayMs <= LIMIT_MS; }
+console.assert(outcome(7), '7 ms survives');
+console.assert(!outcome(406), '406 ms crashes');
+console.assert(!outcome(Infinity), 'no decision crashes');
+
+const $ = id => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const SPEED = 20, BRAKE = 8, GAP = 29, LANE = 3.6, CARZ = 8;
+const TYPES = ['barrier', 'rocks', 'truck', 'cow'];
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = p => { p = clamp(p, 0, 1); return p * p * (3 - 2 * p); };
+const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+const blocked = (mask, lane) => (mask >> lane & 1) === 1;
+
+function makeSide(key, name, colour, plate) {
+  const el = $(key);
+  el.innerHTML = `<div class="top"><h2>${name}</h2><div class="score">Survived<b class="ok">0</b>Crashed<b class="bad">0</b></div></div>
+    <div class="road"><canvas aria-label="${name} road. Click a lane to drop an obstacle on both roads." role="img"></canvas><div class="said"></div></div>
+    <dl><div><dt>Frames missed</dt><dd class="missed">-</dd></div><div><dt>Speed-service priority</dt><dd class="prio">-</dd></div>
+    <div><dt>Decision delay</dt><dd class="delay">-</dd></div><div><dt>State</dt><dd class="state">No signal</dd></div></dl>
+    <ol aria-label="${name} turn history, newest first"></ol>`;
+  const q = s => el.querySelector(s);
+  return { key, name, colour, plate, cv: q('canvas'), g: q('canvas').getContext('2d'), said: q('.said'),
+    okEl: q('.ok'), badEl: q('.bad'), list: q('ol'), missed: q('.missed'), prio: q('.prio'), delayEl: q('.delay'), stateEl: q('.state'),
+    data: {}, turn: null, ok: 0, bad: 0, x: 1, vx: 0, s: 0, v: SPEED, yaw: 0, shake: 0, flash: 0, wreck: false, blink: 0, parts: [], w: 0, h: 0 };
+}
+const sides = [makeSide('off', 'No protection', '#ff5d48', 'NO GUARD'), makeSide('on', 'Protected', '#25c9a0', 'GUARDED')];
+const [off, on] = sides;
+
+/* ---------- link: live SSE or practice ---------- */
+let practice = false, gotMessage = false, lastRaw = '', lastChange = 0, hogUntil = 0, auto = null, turnNo = 0;
+const badge = $('badge');
+
+function startPractice() {
+  if (practice) return;
+  practice = true;
+  for (const c of sides) c.data = { state: 0, lane: 1, obs_id: 0, obs_ms: -1 };
+  badge.textContent = 'Practice mode: delays simulated from 50 measured trials';
+  badge.className = 'practice';
+}
+if (location.protocol === 'file:' || new URLSearchParams(location.search).has('practice')) startPractice();
+else {
+  const es = new EventSource('/events');
+  es.onmessage = e => {
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    gotMessage = true;
+    if (e.data !== lastRaw) { lastRaw = e.data; lastChange = performance.now(); }
+    for (const c of sides) c.data = d[c.key] || {};
+  };
+  es.onerror = () => { if (!gotMessage) { es.close(); startPractice(); } };
+}
+
+function send(name) {
+  if (practice) return Promise.resolve(true);
+  return fetch('/cmd/' + name, { method: 'POST' }).then(r => r.ok, () => false);
+}
+
+// Practice stand-in for QNX: same lane rule, delays from the measured ranges.
+function pickLane(lane, mask) {
+  if (!blocked(mask, lane)) return lane;
+  const free = [lane - 1, lane + 1].find(l => l >= 0 && l <= 2 && !blocked(mask, l));
+  return free === undefined ? lane : free;
+}
+console.assert(pickLane(1, 2) === 0 && pickLane(0, 3) === 0 && pickLane(2, 1) === 2, 'lane rule');
+function simulateDrop(mask, now) {
+  for (const c of sides) {
+    if (c === off && c.data.state === 2) continue;
+    const ms = c === on ? rand(6, 15) : now < hogUntil ? (Math.random() < .22 ? rand(210, 465) : rand(5, 50)) : rand(5, 15);
+    if (ms > LIMIT_MS) c.data.state = 1;
+    setTimeout(() => {
+      if (c.data.state === 2) return;
+      Object.assign(c.data, { state: 0, lane: pickLane(c.data.lane, mask), obs_id: c.data.obs_id + 1, obs_ms: Math.round(ms) });
+    }, ms);
+  }
+}
+
+/* ---------- attacks ---------- */
+const ready = c => !c.turn && Number.isInteger(c.data.lane) && Number.isInteger(c.data.obs_id);
+const canDrop = () => sides.every(ready);
+
+function drop(mask) {
+  if (!canDrop()) return;
+  const now = performance.now(), type = TYPES[Math.random() * TYPES.length | 0];
+  turnNo++;
+  $('banner').textContent = '';
+  for (const c of sides) {
+    c.turn = { no: turnNo, mask, type, t0: now, idAt: c.data.obs_id, laneAt: c.data.lane, delay: null, run: 0, done: false, hold: 0, result: null };
+    c.said.textContent = 'Incoming. Waiting for QNX';
+    c.delayEl.textContent = '...';
+  }
+  if (practice) simulateDrop(mask, now);
+  else send('obs' + mask).then(ok => {
+    if (ok) return;
+    for (const c of sides) { c.turn = null; c.said.textContent = 'Command not delivered'; }
+    stopAuto();
+  });
+}
+
+function flood() {
+  if (performance.now() < hogUntil) return;
+  hogUntil = performance.now() + 8000;
+  send('hog');
+}
+function kill() {
+  if (practice) off.data.state = 2; // protected side: its guard restarts the service
+  send('kill');
+}
+function repair() {
+  if (off.data.state !== 2) return;
+  if (practice) off.data.state = 0;
+  send('reset');
+}
+
+function stopAuto() {
+  auto = null;
+  $('auto').textContent = 'Auto attack (8 turns)';
+}
+function toggleAuto() {
+  if (auto) return stopAuto();
+  auto = { left: 8, at: 0, mask: 0, ok: [off.ok, on.ok] };
+  $('auto').textContent = 'Stop auto attack';
+}
+function stepAuto(now) {
+  if (!auto || !canDrop() || $('intro').open) return;
+  if (!auto.left) {
+    $('banner').textContent = `Road test done. Survived out of 8: No protection ${off.ok - auto.ok[0]}, Protected ${on.ok - auto.ok[1]}.`;
+    return stopAuto();
+  }
+  if (!auto.at) {
+    auto.at = now + 1100;
+    auto.mask = [1, 2, 4, 1, 2, 4, 3, 5, 6, 7][Math.random() * 10 | 0];
+    if (Math.random() < .4) flood();
+  } else if (now >= auto.at) {
+    auto.at = 0;
+    auto.left--;
+    drop(auto.mask);
+  }
+}
+
+/* ---------- turn logic ---------- */
+function record(c, survived) {
+  const t = c.turn;
+  t.result = survived;
+  survived ? c.ok++ : c.bad++;
+  c.okEl.textContent = c.ok;
+  c.badEl.textContent = c.bad;
+  const li = document.createElement('li');
+  li.className = survived ? '' : 'x';
+  li.textContent = `${t.no} ${survived ? (t.action === 'brake' ? 'stopped' : t.action === 'swerve' ? 'dodged' : 'clear') : 'crash'}`;
+  c.list.prepend(li);
+  if (sides.every(s => s.turn && s.turn.result !== null)) {
+    const say = s => `${s.name} ${s.turn.result ? 'survived' : 'crashed'}`;
+    $('banner').textContent = `Turn ${t.no}: ${say(off)}. ${say(on)}.`;
+  }
+}
+
+function decide(c, ms, lane) {
+  const t = c.turn;
+  t.delay = ms;
+  t.newLane = lane;
+  t.action = !isFinite(ms) ? 'none' : lane !== t.laneAt ? 'swerve' : blocked(t.mask, lane) ? 'brake' : 'stay';
+  // no decision is always a crash: a blind car drifts into the nearest obstacle
+  if (t.action === 'none') t.newLane = [0, 1, 2].filter(l => blocked(t.mask, l)).sort((a, b) => Math.abs(a - t.laneAt) - Math.abs(b - t.laneAt))[0];
+  t.survive = t.action === 'stay' || (t.action !== 'none' && outcome(ms));
+  const took = isFinite(ms) ? `QNX decided in ${ms} ms` : 'No decision from QNX';
+  c.said.textContent = took;
+  c.delayEl.textContent = isFinite(ms) ? ms + ' ms' : 'none';
+}
+
+function crash(c) {
+  const t = c.turn;
+  t.done = true;
+  c.wreck = true;
+  c.v = 0;
+  c.hold = 0;
+  t.hold = 2.2;
+  if (!reduced.matches) { c.shake = 1; c.flash = 1; }
+  for (let i = 0; i < 46; i++) {
+    const smoke = i < 16;
+    c.parts.push({ smoke, x: rand(-.9, .9), y: rand(.2, 1.2), vx: smoke ? rand(-.5, .5) : rand(-6, 6), vy: smoke ? rand(.5, 1.8) : rand(2, 8),
+      a: rand(0, 6), size: smoke ? rand(.25, .6) : rand(.06, .22), life: smoke ? rand(1.2, 2.2) : rand(.7, 1.5),
+      col: ['#ffd27a', c.colour, '#ddd5e8', '#2b1d33'][i % 4] });
+  }
+  record(c, false);
+}
+
+function update(c, now, dt) {
+  const t = c.turn, d = c.data;
+  const oldX = c.x;
+  if (!t) {
+    c.v += (SPEED - c.v) * Math.min(1, dt * 2);
+    c.x += ((Number.isInteger(d.lane) ? d.lane : 1) - c.x) * Math.min(1, dt * 6);
+  } else {
+    if (t.delay === null) {
+      if (d.obs_id !== t.idAt && d.obs_ms >= 0 && d.obs_id !== undefined) decide(c, d.obs_ms, d.lane);
+      // half a second of grace lets a restarting service still report before we give up
+      else if (now - t.t0 > 6000 || (d.state === 2 && now - t.t0 > 500)) decide(c, Infinity, t.laneAt);
+    }
+    if (t.delay !== null && now - t.t0 > 650) {
+      if (!t.done) {
+        t.run += dt;
+        const react = t.delay / 1000, u = clamp(t.run - react, 0, SPEED / BRAKE);
+        let gone = SPEED * t.run;
+        c.v = SPEED;
+        if (t.action === 'brake' && t.run > react) {
+          gone = SPEED * react + SPEED * u - BRAKE * u * u / 2;
+          c.v = SPEED - BRAKE * u;
+        }
+        t.rel = GAP - gone;
+        if (t.action === 'swerve') {
+          let p = smooth(u > 0 ? (t.run - react) / 1.0 : 0);
+          if (!t.survive) p = Math.min(p, .3); // too late: clips the obstacle
+          c.x = t.laneAt + (t.newLane - t.laneAt) * p;
+        }
+        if (t.action === 'none') c.x = t.laneAt + (t.newLane - t.laneAt) * smooth(t.run / 1.2);
+        if (!t.survive && t.rel <= 0) { t.rel = .2; crash(c); }
+        else if (t.survive && (t.action === 'brake' ? c.v <= 0 : t.rel < -7)) {
+          t.done = true;
+          t.hold = t.action === 'brake' ? 1.3 : 0;
+          record(c, true);
+        }
+      } else if ((t.hold -= dt) <= 0) {
+        if (c.wreck) { c.wreck = false; c.blink = 1.2; c.parts.length = 0; c.v = SPEED; c.x = Number.isInteger(d.lane) ? d.lane : 1; }
+        c.turn = null;
+      }
+    }
+  }
+  c.vx = dt ? (c.x - oldX) / dt : 0;
+  c.s += c.v * dt;
+  c.yaw += curve(c.s) * c.v * dt;
+  c.shake = Math.max(0, c.shake - dt * 1.6);
+  c.flash = Math.max(0, c.flash - dt * 3);
+  c.blink = Math.max(0, c.blink - dt);
+  for (const p of c.parts) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += dt * 7;
+    if (!p.smoke) { p.vy -= 14 * dt; if (p.y < 0) { p.y = 0; p.vy *= -.4; p.vx *= .6; } } else p.size += dt * .6;
+  }
+  c.parts = c.parts.filter(p => p.life > 0);
+  if (c.wreck && Math.random() < dt * 12) c.parts.push({ smoke: true, x: rand(-.5, .5), y: 1, vx: rand(-.3, .3), vy: rand(.8, 1.6), a: 0, size: .2, life: 1.6, col: '#8b7d96' });
+}
+
+/* ---------- drawing ---------- */
+const curve = s => Math.sin(s / 110) * .7 + Math.sin(s / 47) * .3;
+
+function poly(g, fill, ...pts) {
+  g.fillStyle = fill;
+  g.beginPath();
+  g.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+  g.closePath();
+  g.fill();
+}
+function box(g, fill, x, y, w, h, r) {
+  g.fillStyle = fill;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+}
+function oval(g, fill, x, y, rx, ry, rot = 0) {
+  g.fillStyle = fill;
+  g.beginPath();
+  g.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, 7);
+  g.fill();
+}
+
+function view(c) {
+  const W = c.w, H = c.h, hz = H * .36, f = Math.min(W * .92 * CARZ / (LANE * 3), H * 1.55);
+  const camH = (H * .93 - hz) * CARZ / f;
+  const bend = curve(c.s);
+  // screen x of a world offset at depth z, including the road's curve
+  const X = (wx, z) => W / 2 + f * (wx + bend * Math.max(0, z - CARZ) ** 2 * .0016) / z;
+  const Y = (z, up = 0) => hz + f * (camH - up) / z;
+  return { W, H, hz, f, camH, X, Y };
+}
+const laneX = l => (l - 1) * LANE;
+
+function sky(c, v) {
+  const { g } = c, { W, H, hz } = v;
+  const grad = g.createLinearGradient(0, 0, 0, hz);
+  grad.addColorStop(0, '#2b1850'); grad.addColorStop(.55, '#a8356b'); grad.addColorStop(1, '#ffb066');
+  g.fillStyle = grad;
+  g.fillRect(-20, -20, W + 40, hz + 20);
+  const sunX = W * .68 - c.yaw * .25 % (W * .3);
+  oval(g, '#ffd98255', sunX, hz - H * .06, H * .14, H * .14);
+  oval(g, '#ffe6a8', sunX, hz - H * .06, H * .085, H * .085);
+  for (let i = 0; i < 5; i++) { // clouds
+    const span = W + 240, x = ((hash(i) * span - c.yaw * .5 - c.s * .15) % span + span) % span - 120, y = hz * (.15 + hash(i + 9) * .45);
+    box(g, '#ffd3c233', x, y, 70 + hash(i + 3) * 80, 9, 5);
+    box(g, '#ffd3c233', x + 22, y - 6, 45, 9, 5);
+  }
+  for (const [amp, shift, col, step] of [[.17, .9, '#6a2d66', 90], [.09, 2, '#3f2a55', 56]]) {
+    const off = c.yaw * shift;
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(-20, hz + 1);
+    for (let i = Math.floor((off - 40) / step); i * step - off < W + step; i++)
+      g.lineTo(i * step - off, hz - H * amp * (.25 + .75 * hash(i * 7 + step)));
+    g.lineTo(W + 40, hz + 1);
+    g.fill();
+  }
+}
+
+function road(c, v) {
+  const { g } = c, { W, H, X, Y } = v, SEG = 4, first = Math.floor((c.s + 2) / SEG);
+  g.fillStyle = '#1f6b63';
+  g.fillRect(-20, v.hz, W + 40, H - v.hz + 20);
+  for (let i = first + 45; i >= first; i--) {
+    const z1 = Math.max(3, i * SEG - c.s + CARZ), z2 = (i + 1) * SEG - c.s + CARZ + .15;
+    if (z2 <= z1) continue;
+    const y1 = Y(z1), y2 = Y(z2), odd = i & 1;
+    const quad = (col, a, b) => poly(g, col, X(a, z1), y1, X(b, z1), y1, X(b, z2), y2, X(a, z2), y2);
+    g.fillStyle = odd ? '#247a6c' : '#1f6b63';
+    g.fillRect(-20, y2, W + 40, y1 - y2 + 1);
+    quad(odd ? '#fff3dc' : '#e8485e', -6.1, 6.1);
+    quad(odd ? '#4b4058' : '#453a52', -5.5, 5.5);
+    quad('#fff3dc', -5.3, -5.15);
+    quad('#fff3dc', 5.15, 5.3);
+    if (odd) for (const x of [-LANE / 2, LANE / 2]) quad('#ffe9b8', x - .09, x + .09);
+  }
+}
+
+function scenery(g, x, y, k, kind, side) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k); // units are metres, y grows downward
+  oval(g, '#0004', 0, 0, 1.3, .22);
+  if (kind < .45) {
+    box(g, '#5a2f2a', -.18, -1.2, .36, 1.2, .05);
+    for (let j = 0; j < 3; j++) poly(g, ['#12483f', '#175a4b', '#1d6d55'][j], -1.6 + j * .3, -.9 - j * 1.2, 1.6 - j * .3, -.9 - j * 1.2, 0, -2.9 - j * 1.25);
+  } else if (kind < .65) {
+    oval(g, '#2a8a66', -.5, -.5, .8, .65); oval(g, '#35a374', .35, -.65, .9, .8); oval(g, '#ffd05e', .6, -.9, .12, .12); oval(g, '#ff7aa8', -.6, -.6, .12, .12);
+  } else if (kind < .8) {
+    box(g, '#3a2b49', -.1, -5.5, .2, 5.5, .05);
+    box(g, '#3a2b49', side < 0 ? 0 : -1.3, -5.6, 1.3, .18, .05);
+    oval(g, '#ffe6a855', side < 0 ? 1.3 : -1.3, -5.35, .55, .55); oval(g, '#fff3c9', side < 0 ? 1.3 : -1.3, -5.45, .25, .18);
+  } else if (kind < .9) {
+    box(g, '#3a2b49', -1.6, -2.2, .2, 2.2, 0); box(g, '#3a2b49', 1.4, -2.2, .2, 2.2, 0);
+    box(g, '#fff3dc', -2.3, -4.3, 4.6, 2.2, .15); box(g, '#b3245c', -2.1, -4.1, 4.2, 1.8, .1);
+    g.fillStyle = '#ffe6a8';
+    g.font = 'italic bold 1px Bahnschrift, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(kind < .85 ? 'CHAI 2 KM' : 'DRIVE SAFE', 0, -2.9, 3.9);
+  } else {
+    box(g, '#fff3dc', -.35, -.9, .7, .9, .3); box(g, '#ffb52e', -.35, -.9, .7, .35, .3);
+  }
+  g.restore();
+}
+
+// Obstacles: local units are metres, origin at the middle of the lane on the tarmac.
+function obstacle(g, type) {
+  oval(g, '#0006', 0, 0, 1.6, .24);
+  if (type === 'barrier') {
+    box(g, '#332540', -1.35, -1, .22, 1, .05); box(g, '#332540', 1.13, -1, .22, 1, .05);
+    for (const y of [-1.5, -.75]) {
+      box(g, '#fff3dc', -1.55, y, 3.1, .45, .08);
+      for (let x = -1.4; x < 1.3; x += .75) poly(g, '#ff3b30', x, y + .45, x + .35, y + .45, x + .65, y, x + .3, y);
+    }
+    for (const x of [-1.25, 1.25]) { oval(g, '#ffb52e66', x, -1.75, .36, .36); oval(g, '#ffd36a', x, -1.75, .17, .17); }
+  } else if (type === 'rocks') {
+    poly(g, '#8d7a78', -1.5, 0, -1.35, -.9, -.6, -1.35, .1, -.8, .2, 0);
+    poly(g, '#b39c92', -1.35, -.9, -.6, -1.35, -.55, -.7);
+    poly(g, '#75616a', -.2, 0, 0, -1.55, .8, -1.8, 1.45, -.85, 1.5, 0);
+    poly(g, '#a48c8c', 0, -1.55, .8, -1.8, .75, -.95);
+    poly(g, '#9c8581', -.7, 0, -.5, -.55, .25, -.65, .55, 0);
+  } else if (type === 'truck') {
+    box(g, '#17101f', -1.35, -.65, .55, .65, .1); box(g, '#17101f', .8, -.65, .55, .65, .1);
+    box(g, '#e8862a', -1.45, -3.3, 2.9, 2.7, .12);
+    box(g, '#c96b1a', -1.25, -3.1, 1.2, 2.1, .06); box(g, '#c96b1a', .05, -3.1, 1.2, 2.1, .06);
+    box(g, '#332540', -1.5, -.85, 3, .3, .05);
+    for (const x of [-1.25, .95]) box(g, '#ff2a3d', x, -.82, .3, .2, .05);
+    box(g, '#fff3dc', -.6, -2.35, 1.2, .55, .06);
+    g.fillStyle = '#2a1600'; g.font = 'bold .34px Bahnschrift, sans-serif'; g.textAlign = 'center'; g.fillText('STALLED', 0, -1.95, 1.1);
+    poly(g, '#ff3b30', -.3, -.05, .3, -.05, 0, -.55);
+    poly(g, '#fff3dc', -.13, -.14, .13, -.14, 0, -.37);
+  } else { // cow, side on
+    for (const x of [-.95, -.55, .45, .85]) { box(g, '#fff0d8', x, -.75, .2, .75, .05); box(g, '#332540', x, -.14, .2, .14, .02); }
+    box(g, '#fff0d8', -1.2, -1.75, 2.4, 1.15, .45);
+    oval(g, '#4a2c22', -.55, -1.35, .4, .28, .4); oval(g, '#4a2c22', .45, -1.1, .34, .3); oval(g, '#4a2c22', .2, -1.68, .3, .12);
+    g.strokeStyle = '#4a2c22'; g.lineWidth = .09; g.beginPath(); g.moveTo(-1.15, -1.5); g.quadraticCurveTo(-1.65, -1.3, -1.45, -.6); g.stroke();
+    poly(g, '#e8c37a', .95, -2.35, 1.12, -2.05, 1.2, -2.25); poly(g, '#e8c37a', 1.75, -2.35, 1.58, -2.05, 1.5, -2.25);
+    oval(g, '#4a2c22', .85, -1.98, .25, .12, .4); oval(g, '#4a2c22', 1.85, -1.98, .25, .12, -.4);
+    box(g, '#fff0d8', .95, -2.15, .8, .95, .3);
+    box(g, '#ffab9f', 1, -1.55, .7, .42, .2);
+    for (const x of [1.15, 1.55]) { oval(g, '#201020', x, -1.85, .06, .08); oval(g, '#8a4a50', x, -1.35, .05, .05); }
+  }
+}
+
+function car(g, c, braking) {
+  // local units: car is 200 wide, origin on the ground under the rear bumper
+  const lean = clamp(c.vx * .06, -.1, .1);
+  oval(g, '#0007', 0, 0, 118, 16);
+  for (const x of [-100, 64]) { box(g, '#120a18', x, -44, 36, 46, 9); box(g, '#2c2036', x + 7, -40, 4, 40, 2); }
+  g.save();
+  g.translate(0, -18);
+  g.rotate(c.wreck ? .09 : lean);
+  g.translate(0, 18);
+  box(g, '#1c1224', -88, -40, 176, 24, 8);
+  for (const x of [-60, 46]) { oval(g, '#8b7d96', x + 7, -22, 9, 6); oval(g, '#0d0812', x + 7, -22, 6, 4); }
+  // cabin and rear window
+  poly(g, c.colour, -72, -88, -50, -132, -34, -140, 34, -140, 50, -132, 72, -88);
+  poly(g, '#1d2a4a', -61, -90, -43, -127, -31, -132, 31, -132, 43, -127, 61, -90);
+  poly(g, '#ffffff30', -45, -121, -20, -131, -44, -92, -58, -92);
+  oval(g, '#0b1022', -24, -97, 12, 14); box(g, '#0b1022', -42, -90, 36, 8, 4);
+  // body
+  g.fillStyle = c.colour;
+  g.beginPath();
+  g.moveTo(-96, -34); g.quadraticCurveTo(-106, -80, -74, -92); g.lineTo(74, -92); g.quadraticCurveTo(106, -80, 96, -34);
+  g.quadraticCurveTo(0, -24, -96, -34);
+  g.fill();
+  poly(g, '#ffffff40', -74, -91, 74, -91, 88, -84, -88, -84);
+  poly(g, '#0003', -97, -48, 97, -48, 95, -33, -95, -33);
+  for (const x of [-106, 90]) box(g, c.colour, x, -100, 16, 11, 5);
+  // spoiler
+  box(g, '#1c1224', -56, -103, 8, 14, 2); box(g, '#1c1224', 48, -103, 8, 14, 2); box(g, '#1c1224', -86, -108, 172, 9, 4);
+  // lights
+  for (const x of [-91, 49]) {
+    if (braking) { oval(g, '#ff203555', x + 21, -70, 40, 22); }
+    box(g, braking ? '#ff1f35' : '#8c1426', x, -79, 42, 18, 7);
+    box(g, braking ? '#ffd0c8' : '#e2505c', x + 5, -75, 14, 9, 3);
+    box(g, '#ffb52e', x + 26, -75, 11, 9, 3);
+  }
+  box(g, braking ? '#ff1f35' : '#8c1426', -22, -138, 44, 5, 2);
+  box(g, '#fff3dc', -34, -68, 68, 23, 4);
+  g.fillStyle = '#241234'; g.font = 'bold 13px Bahnschrift, sans-serif'; g.textAlign = 'center'; g.fillText(c.plate, 0, -52, 62);
+  if (c.wreck) {
+    g.strokeStyle = '#fff3dccc'; g.lineWidth = 1.6; g.beginPath();
+    for (const [x, y] of [[-40, -125], [-5, -92], [38, -122], [52, -96], [-52, -100]]) { g.moveTo(8, -110); g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.restore();
+}
+
+function draw(c, now) {
+  const { g } = c, v = view(c), { W, H, X, Y, f } = v, t = c.turn;
+  if (!W) return;
+  g.save();
+  if (c.shake) g.translate(rand(-10, 10) * c.shake, rand(-7, 7) * c.shake);
+  sky(c, v);
+  road(c, v);
+
+  const items = [];
+  const first = Math.floor((c.s - 4) / 9);
+  for (let i = first; i < first + 20; i++) for (const side of [-1, 1]) {
+    const z = i * 9 - c.s + CARZ;
+    if (z < 3.5) continue;
+    const seed = i * 2 + (side > 0);
+    const kind = hash(seed);
+    const x = side * (kind >= .65 && kind < .8 ? 7 : 8.5 + hash(seed + 5) * 9);
+    items.push([z, () => scenery(g, X(x, z), Y(z), f / z, kind, side)]);
+  }
+  if (t) {
+    const rel = t.rel === undefined ? GAP : t.rel;
+    const z = CARZ + rel + (t.action === 'stay' ? 0 : .3);
+    const age = (now - t.t0) / 1000;
+    if (z > 5) for (let l = 0; l < 3; l++) if (blocked(t.mask, l)) items.push([z, () => {
+      const x = X(laneX(l), z), fall = (1 - smooth(age / .4)) * H * .5, k = f / z;
+      if (age < .65 || t.delay === null) { // suspense beat: pulsing target on the road
+        g.strokeStyle = '#ffb52e'; g.lineWidth = 3;
+        g.beginPath(); g.ellipse(x, Y(z), k * (1.7 + .3 * Math.sin(now / 90)), k * .5, 0, 0, 7); g.stroke();
+      }
+      g.save(); g.translate(x, Y(z) - fall); g.scale(k, k);
+      // a wrecked car shoves what it hit
+      if (c.wreck && blocked(t.mask, Math.round(c.x)) && l === Math.round(c.x)) g.rotate(.14);
+      obstacle(g, t.type);
+      g.restore();
+    }]);
+  }
+  items.push([CARZ, () => {
+    if (c.blink && (now / 90 | 0) % 2) return;
+    g.save();
+    g.translate(X(laneX(c.x), CARZ), Y(CARZ));
+    const k = f / CARZ * 2.3 / 200;
+    g.scale(k, k);
+    car(g, c, c.v < SPEED - .5 || c.wreck);
+    g.restore();
+  }]);
+  items.sort((a, b) => b[0] - a[0]);
+  for (const [, paint] of items) paint();
+
+  const k = f / CARZ, cx = X(laneX(c.x), CARZ), base = Y(CARZ);
+  for (const p of c.parts) {
+    g.globalAlpha = clamp(p.life, 0, p.smoke ? .55 : 1);
+    const px = cx + p.x * k, py = base - p.y * k, r = p.size * k;
+    if (p.smoke) oval(g, p.col === '#8b7d96' ? p.col : '#c9bbd0', px, py, r, r * .85);
+    else poly(g, p.col, px + Math.cos(p.a) * r, py + Math.sin(p.a) * r, px + Math.cos(p.a + 2.3) * r, py + Math.sin(p.a + 2.3) * r, px + Math.cos(p.a + 4) * r, py + Math.sin(p.a + 4) * r);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+
+  if (!reduced.matches && c.v > 4) { // speed streaks at the edges
+    g.strokeStyle = '#fff3dc55'; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const p = (c.s / 14 + hash(i)) % 1, side = i & 1 ? 1 : -1;
+      const x = W / 2 + side * W * (.36 + p * .2), y = v.hz + (hash(i + 4) - .3) * H * .5 * (.4 + p);
+      g.moveTo(x, y); g.lineTo(x + side * 34 * p * c.v / SPEED, y + (y - v.hz) * .08 * p);
+    }
+    g.stroke();
+  }
+  if (c.flash) { g.fillStyle = `rgba(255,70,60,${c.flash * .45})`; g.fillRect(0, 0, W, H); }
+
+  box(g, '#1a1024cc', 8, H - 42, 92, 34, 8);
+  g.fillStyle = '#fff3dc'; g.textAlign = 'left'; g.font = 'italic bold 24px Bahnschrift, sans-serif';
+  g.fillText(Math.round(c.v * 3.6), 16, H - 17);
+  g.font = '12px Bahnschrift, sans-serif'; g.fillText('km/h', 62, H - 18);
+
+  if (t && t.done) {
+    const word = !t.result ? 'CRASH' : t.action === 'brake' ? 'STOPPED IN TIME' : t.action === 'swerve' ? 'DODGED' : 'CLEAR';
+    g.textAlign = 'center';
+    g.font = `italic bold ${clamp(W / 12, 24, 52)}px Bahnschrift, sans-serif`;
+    g.lineWidth = 7; g.strokeStyle = '#1a1024'; g.strokeText(word, W / 2, H * .24);
+    g.fillStyle = t.result ? '#3fe0b0' : '#ff5d48'; g.fillText(word, W / 2, H * .24);
+  }
+}
+
+/* ---------- HUD ---------- */
+function put(el, text, cls = '') {
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.toggle('warn', cls === 'warn');
+  el.classList.toggle('bad', cls === 'bad');
+}
+function hud(now) {
+  for (const c of sides) {
+    const d = c.data, frozen = d.state === 1 || d.idle >= 3;
+    c.missed0 ??= d.missed; // count from page load, not from boot
+    const lost = d.missed === undefined ? undefined : d.missed - c.missed0;
+    put(c.missed, lost === undefined ? '-' : String(lost), lost > 0 ? 'warn' : '');
+    put(c.prio, d.prio === undefined ? '-' : String(d.prio));
+    const [label, cls] = d.state === undefined || d.state === 2 ? ['No signal', 'bad'] : frozen ? ['Frozen', 'warn'] : ['Drawing', ''];
+    put(c.stateEl, label, cls);
+  }
+  if (!practice) {
+    const late = gotMessage && now - lastChange > 800;
+    const [text, cls] = !gotMessage || !sides.every(c => Number.isInteger(c.data.lane)) ? ['Waiting for QNX', ''] : late ? ['Link delayed', 'late'] : ['Live from QNX', 'live'];
+    if (badge.textContent !== text) { badge.textContent = text; badge.className = cls; }
+  }
+  const open = canDrop() && !auto;
+  for (const b of document.querySelectorAll('[data-mask]')) b.disabled = !open;
+  const flooding = now < hogUntil;
+  $('hog').disabled = flooding;
+  $('hog').firstChild.textContent = flooding ? `Flooding ${Math.ceil((hogUntil - now) / 1000)} s` : 'Flood the CPU';
+  $('fix').disabled = off.data.state !== 2;
+}
+
+/* ---------- input, sizing, loop ---------- */
+for (const b of document.querySelectorAll('[data-mask]')) b.onclick = () => drop(+b.dataset.mask);
+$('hog').onclick = flood;
+$('kill').onclick = kill;
+$('fix').onclick = repair;
+$('auto').onclick = toggleAuto;
+$('help').onclick = () => $('intro').showModal();
+addEventListener('keydown', e => {
+  if ($('intro').open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  const mask = { 1: 1, 2: 2, 3: 4, 4: 7 }[key];
+  if (mask) { if (!auto) drop(mask); }
+  else ({ f: flood, k: kill, r: repair })[key]?.();
+});
+for (const c of sides) {
+  c.cv.onclick = e => {
+    if (auto) return;
+    const v = view(c), r = c.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let lane = Math.floor(x / r.width * 3);
+    if (y > v.hz + 12) {
+      const z = v.f * v.camH / (y - v.hz);
+      lane = Math.round((x - v.X(0, z)) * z / v.f / LANE) + 1;
+    }
+    drop(1 << clamp(lane, 0, 2));
+  };
+  new ResizeObserver(() => {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    c.w = c.cv.clientWidth; c.h = c.cv.clientHeight;
+    c.cv.width = c.w * dpr; c.cv.height = c.h * dpr;
+    c.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }).observe(c.cv);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, .05);
+  last = now;
+  for (const c of sides) { update(c, now, dt); draw(c, now); }
+  stepAuto(now);
+  hud(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+$('intro').showModal();
+</script>
+</body>
+</html>

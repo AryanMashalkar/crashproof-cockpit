@@ -6,6 +6,11 @@ QNX Global Hackathon 2026, Automotive & Mobility.
 
 **See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
 
+**Road Test game:** with the live demo running, open http://localhost:8000/game.html. You drop
+obstacles and flood the CPU; QNX decides whether each car changes lane or brakes (`src/cluster.c`).
+The road and physics are simulated. `game.html?practice` runs without QNX on simulated delays.
+`python3 check_live.py` tests the decisions on the running target.
+
 The road above each dashboard is simulated (72 km/h, wall 29 m ahead at the press, 8 m/s² braking).
 Each car brakes only after its measured QNX brake lamp delay; a delay over 200 ms hits the wall.
 
