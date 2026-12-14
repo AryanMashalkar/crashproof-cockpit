@@ -22,6 +22,20 @@ Brake and priority figures come from the recorded run in `replay.js`.
 The 30 s benchmark (`results/`) misses about 290 of 1800 frames without protection and 0 with it.
 These are virtual-machine measurements. They are not a safety certification.
 
+## Not one lucky run: 50 brake presses under flood
+
+Each press lands at a random moment inside a CPU flood (`repeat.py`; raw data in
+`results/brake-trials.csv`).
+
+| Brake lamp delay | No protection | Protected |
+|---|---|---|
+| Median | 12 ms | 9 ms |
+| Worst | 465 ms | 15 ms |
+| Later than 200 ms (hits the simulated wall) | 11 of 50 | 0 of 50 |
+
+Without protection the lamp is usually on time, and about 1 press in 5 is badly late.
+The recorded run above shows one of those late presses.
+
 ## How it works
 
 `vehicle_speed` is a resource manager. `cluster` reads it 60 times a second at priority 30.
@@ -44,6 +58,15 @@ pinned to CPU 1 so that reporting does not disturb the experiment.
 | High Availability Manager restart | `kit/guard.h`, `src/ham_guard.c` |
 | Thread affinity (`ThreadCtl` runmask) | all target programs |
 
+## Is the unprotected side rigged?
+
+It runs the same binaries, at the same priorities, in the same VM, under the same flood.
+It differs in two ways only (see `live.sh`):
+
+1. Its service creates the channel with `_NTO_CHF_FIXED_PRIORITY` (`-f`), which turns priority
+   inheritance off. Inheritance is the QNX default, so this shows what a design loses without it.
+2. HAM does not watch it, so nothing restarts it.
+
 ## Reuse it
 
 `kit/guard.h` is a header you can copy. [TUTORIAL.md](TUTORIAL.md) walks through it.
@@ -60,6 +83,7 @@ bash bench-qemu.sh live     # then open http://localhost:8000
 bash bench-qemu.sh          # benchmark: results/off.csv, on.csv, lateness.svg
 python3 -m unittest test_live
 python3 record.py           # with the live demo running: rewrites replay.js
+python3 repeat.py           # with the live demo running: 50 brake trials, about 9 minutes
 ```
 
 ## Limits
