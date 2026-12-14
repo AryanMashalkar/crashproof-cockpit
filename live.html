@@ -5,84 +5,145 @@
 <title>Break My Cockpit</title>
 <style>
   :root {
-    --night: #070b16; --dash: #0e1628; --face: #131e36; --line: #263556;
-    --ink: #eef3ff; --dim: #9dafd4; --needle: #ff6a3d;
-    --ok: #3fd98b; --amber: #ffb627; --red: #ff4d5e;
+    --night: #050608; --ink: #edf2f8; --dim: #a3adbb; --needle: #ff5a26;
+    --ok: #45d483; --amber: #ffb000; --red: #ff3d4a;
     color-scheme: dark;
   }
   * { box-sizing: border-box; margin: 0; }
-  html { background: var(--night); }
-  body { min-height: 100vh; display: flex; flex-direction: column; gap: 1.4vh; padding: 1.8vh 2.5vw;
-         color: var(--ink); font: 400 clamp(13px, 1.75vh, 19px)/1.35 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+  body { height: 100vh; min-height: 600px; display: flex; flex-direction: column; gap: 1.2vh; padding: 1.4vh 1.8vw;
+         color: var(--ink); background: radial-gradient(90% 60% at 50% 110%, #171a20, transparent 70%) var(--night);
+         font: 400 clamp(13px, 1.75vh, 18px)/1.3 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
          font-variant-numeric: tabular-nums; }
   ::selection { background: var(--needle); color: var(--night); }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
-  h1 { font-size: clamp(26px, 4.2vh, 48px); line-height: 1; letter-spacing: -0.01em; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; }
+  h1 { font-size: clamp(26px, 4.2vh, 44px); line-height: 1; }
   header p { color: var(--dim); margin-right: auto; }
-  #mode { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 99px; padding: 4px 14px; }
-  #mode::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
-  #mode.live::before { background: var(--ok); }
-  #mode.late::before { background: var(--amber); }
+  #mode { display: flex; align-items: center; gap: 9px; }
+  #mode::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #39404a; box-shadow: inset 0 1px 2px #000c; }
+  #mode.live::before { background: radial-gradient(circle at 35% 30%, #d8ffe8, var(--ok) 55%, #0d5c31); }
+  #mode.late::before { background: radial-gradient(circle at 35% 30%, #fff0c8, var(--amber) 55%, #6b4700); }
+  /* a recording is neither live nor late, but the lamp is not broken either */
+  #mode.replay::before { background: radial-gradient(circle at 35% 30%, #e0efff, #4c9dff 55%, #123c73); }
 
-  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vw; }
-  .cockpit { display: flex; flex-direction: column; justify-content: space-between; gap: .9vh; padding: 1.5vh 1.6vw; border: 2px solid var(--line);
-             border-radius: 28px 28px 12px 12px; background: radial-gradient(120% 70% at 50% 0%, var(--face), var(--dash) 70%);
-             transition: border-color .15s linear; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 1.6vw; }
+
+  /* the binnacle: a moulded hood over the instruments */
+  .cockpit { display: flex; flex-direction: column; gap: .8vh; min-width: 0; min-height: 0; padding: 1.2vh 18px 1.4vh;
+             border: 3px solid #262a31; border-radius: 42% 42% 20px 20px / 76px 76px 20px 20px;
+             background: linear-gradient(#1b1e24, #0d0f13 22%, #08090c);
+             box-shadow: inset 0 3px 1px #ffffff1f, inset 0 22px 30px -18px #000, 0 10px 22px #000a; }
   .cockpit.stale { border-color: var(--amber); }
   .cockpit.dead { border-color: var(--red); }
-  .title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
-  h2 { font-size: 1.45em; }
-  .title p, .label { color: var(--dim); }
+  .title { text-align: center; }
+  h2 { font-size: clamp(28px, 4.6vh, 44px); line-height: 1.1; }
+  .title p, figcaption, .lamp, dt, .tape p { color: var(--dim); }
 
-  .dial { width: 100%; height: 33vh; min-height: 170px; }
-  .dial .track { fill: none; stroke: var(--line); stroke-width: 10; }
-  .dial .tick { stroke: var(--dim); stroke-width: 2; }
-  .dial .num { fill: var(--dim); font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .gauges { flex: 1; min-height: 0; display: grid; gap: 4px 10px; grid-template: minmax(0, 1fr) / clamp(56px, min(11vh, 6.4vw), 100px) minmax(0, 1fr) clamp(114px, 13vw, 260px);
+            grid-template-areas: "lamps dial side"; }
+  .lamps { grid-area: lamps; align-self: center; display: flex; flex-direction: column; align-items: center; gap: 3vh; }
+  .lamp { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .lamp svg { width: clamp(50px, min(9.6vh, 5.8vw), 86px); height: auto; aspect-ratio: 1; padding: 11px; border-radius: 50%; fill: none; stroke: #4a515c; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+              background: radial-gradient(circle at 40% 30%, #222730, #0a0b0e 65%);
+              border: 3px solid #343a44; box-shadow: inset 0 3px 6px #000, 0 2px 0 #ffffff14; }
+  .lamp.on { color: var(--ink); }
+  .signal.on svg { stroke: #241600; background: radial-gradient(circle at 40% 32%, #ffe9a8, var(--amber) 55%, #8a5600);
+                   box-shadow: inset 0 -3px 6px #0006, 0 4px 18px #ffb00066; }
+  .brake.on svg { stroke: #fff; background: radial-gradient(circle at 40% 32%, #ff9a9f, #e8172a 55%, #6d000b);
+                  box-shadow: inset 0 -3px 6px #0006, 0 4px 18px #ff3d4a80; }
+
+  .well { grid-area: dial; position: relative; min-height: 0; }
+  .dial { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .face { fill: url(#faceOk); }
+  .stale .face { fill: url(#faceStale); }
+  .dead .face { fill: #060607; }
+  .track { fill: none; stroke: #cfe4ff; stroke-width: 2.5; }
+  .tick { stroke: var(--ink); stroke-width: 1.6; }
+  .tick.major { stroke-width: 5; }
+  .num { fill: var(--ink); font-size: 25px; text-anchor: middle; dominant-baseline: central; }
+  .dead .marks, .dead .track { opacity: .14; }
   /* linear and short: easing would hide the very freeze this page exists to show */
-  .needle { transform-origin: 120px 118px; transition: transform .1s linear; fill: var(--needle); stroke: var(--needle); }
-  .speed { fill: var(--ink); font-size: 44px; font-weight: 700; text-anchor: middle; }
-  .unit { fill: var(--dim); font-size: 11px; text-anchor: middle; }
-  .stale .speed, .stale .needle { fill: var(--amber); stroke: var(--amber); }
+  .needle { transform-origin: 200px 200px; transform: rotate(-135deg); transition: transform .1s linear; fill: var(--needle); }
+  .speed { fill: var(--ink); font-size: 66px; font-weight: 700; text-anchor: middle; }
+  .unit { fill: var(--dim); font-size: 18px; text-anchor: middle; }
+  .stale .speed, .stale .needle, .stale .num { fill: var(--amber); }
+  .stale .track, .stale .tick { stroke: var(--amber); }
   .dead .speed { fill: var(--red); }
-  .dead .needle { opacity: .15; }
+  .dead .needle { opacity: .12; }
 
-  .lamps { display: flex; justify-content: center; align-items: center; gap: 2vw; }
-  .lamp { display: flex; align-items: center; gap: 8px; color: #8694c0; }
-  .lamp svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-  .lamp.on { color: var(--amber); }
-  .lamp.brake.on { color: var(--red); }
-  .state { min-width: 11ch; text-align: center; font-size: 1.35em; font-weight: 700; color: var(--ok); }
-  .stale .state { color: var(--amber); }
-  .dead .state { color: var(--red); }
+  .side { grid-area: side; align-self: center; min-width: 0; display: flex; flex-direction: column; gap: 1.6vh; text-align: center; font-size: clamp(15px, 2.2vh, 20px); line-height: 1.2; }
+  .prio svg { display: block; width: 100%; max-height: 19vh; }
+  .prio .arc { fill: none; stroke: #6b7482; stroke-width: 2; }
+  .prio .flood { stroke: var(--red); stroke-width: 6; }
+  .prio text { fill: var(--dim); font-size: 22px; text-anchor: middle; }
+  .prio text.hot { fill: #ff7a83; }
+  .pneedle { transform-origin: 100px 106px; transform: rotate(-100deg); transition: transform .1s linear; fill: var(--ink); }
+  .dead .pneedle { opacity: .12; }
+  .prio-read { display: block; font-size: 1.3em; font-weight: 700; }
+  dl { display: flex; flex-direction: column; gap: 1vh; }
+  /* odometer windows */
+  dd { font-size: clamp(24px, 3.8vh, 40px); font-weight: 700; line-height: 1.15; white-space: nowrap; border-radius: 6px; border: 2px solid #2d323b;
+       background: linear-gradient(#000, #1a1d23 50%, #000); box-shadow: 0 1px 0 #ffffff1c; }
+  dd.missed { font-size: clamp(34px, 6vh, 60px); }
+  dd.bad { color: var(--amber); border-color: var(--amber); }
 
-  .rail { position: relative; height: 10px; border-radius: 5px; background: var(--night); margin: 18px 0 20px; }
-  .rail i { position: absolute; top: -5px; width: 3px; height: 20px; background: var(--amber); left: 50%; }
-  .rail i span, .rail b span { position: absolute; white-space: nowrap; transform: translateX(-50%); left: 50%; font-style: normal; font-weight: 400; }
-  .rail i span { bottom: 100%; color: var(--amber); font-size: .85em; }
-  .rail b { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--ink); left: 25%; transition: left .15s linear; }
-  .rail b span { top: 100%; font-size: .95em; }
+  /* the message display: the one thing to read from across a room */
+  .state { text-align: center; font-size: clamp(24px, 4.4vh, 46px); font-weight: 700; line-height: 1.25; color: var(--ok);
+           border-radius: 8px; border: 2px solid #232830; background: #020303; box-shadow: inset 0 4px 10px #000; }
+  .stale .state { background: var(--amber); border-color: var(--amber); color: #1d1200; box-shadow: none; }
+  .dead .state { background: var(--red); border-color: var(--red); color: #1f0003; box-shadow: none; }
 
-  canvas { display: block; width: 100%; height: 26px; border-radius: 4px; background: var(--night); }
-  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  dt { color: var(--dim); }
-  dd { font-size: 1.9em; font-weight: 700; line-height: 1.1; }
-  dd.bad { color: var(--amber); }
+  .tape p { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+  canvas { display: block; width: 100%; height: 18px; border-radius: 3px; background: #000; border: 1px solid #2d323b; }
 
-  footer { display: flex; flex-direction: column; align-items: center; gap: 1vh; text-align: center; }
-  #say { min-height: 2.7em; max-width: 80ch; font-size: 1.15em; text-wrap: balance; }
-  nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-  button { font: inherit; font-weight: 700; color: var(--ink); background: var(--face); border: 1px solid var(--line);
-           border-radius: 10px; padding: 1.2vh 20px; cursor: pointer; transition: background .12s linear, transform .12s linear; }
-  button:hover:not(:disabled) { background: var(--line); }
-  button:active:not(:disabled) { transform: translateY(2px); }
-  button:disabled { opacity: .4; cursor: default; }
-  button:focus-visible { outline: 3px solid var(--needle); outline-offset: 2px; }
-  #auto { background: var(--needle); border-color: var(--needle); color: #1b0700; }
-  #auto:hover:not(:disabled) { background: #ff8763; }
+  footer { display: flex; flex-direction: column; align-items: center; gap: .8vh; text-align: center; }
+  #say { min-height: 1.3em; font-size: 1.2em; text-wrap: balance; }
+  /* the switch bank */
+  nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; padding: 8px 10px 10px;
+        border-radius: 14px; background: #101216; box-shadow: inset 0 2px 8px #000, 0 1px 0 #ffffff17; }
+  button { font: inherit; font-weight: 700; color: var(--ink); min-width: 9.5em; padding: 1vh 16px 1.1vh; cursor: pointer;
+           border: 1px solid #000; border-radius: 6px 6px 10px 10px; background: linear-gradient(#3a404a, #252930 55%, #1b1e24);
+           box-shadow: inset 0 1px 0 #ffffff38, 0 4px 0 #000, 0 6px 8px #0009; }
+  button:hover:not(:disabled) { filter: brightness(1.2); }
+  button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 6px #000a, 0 1px 0 #000; }
+  /* a dead switch is flat and hollow: no bevel, no lift, no accent colour */
+  button:disabled { color: #7d8490; cursor: default; background: none; border-color: #2d323b; box-shadow: none; text-shadow: none; }
+  button:focus-visible { outline: 3px solid var(--needle); outline-offset: 3px; }
+  /* brake is a pedal: ribbed rubber on a steel plate */
+  [data-cmd="brake"] { min-width: 12em; border: 3px solid #7d8591; border-radius: 8px 8px 18px 18px;
+                       /* flat plate behind the label, ribbed rubber above and below it */
+                       background: linear-gradient(#0000 22%, #15171b 22% 78%, #0000 78%), repeating-linear-gradient(#0c0d10 0 4px, #2a2e35 4px 7px); }
+  [data-cmd="kill"] { border: 2px solid var(--red); }
+  #auto { background: linear-gradient(#ff7a45, #e5480f); color: #170600; border-radius: 99px; padding-inline: 26px; }
 
-  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  /* too narrow for three columns per side: the dial takes its own row and the page scrolls */
+  @media (max-width: 1100px) {
+    body { height: auto; min-height: 100vh; }
+    main { flex: none; }
+    .gauges { flex: none; grid-template: auto auto / 80px minmax(0, 1fr); grid-template-areas: "dial dial" "lamps side"; }
+    .lamp svg { width: 62px; }
+    .well { height: clamp(240px, 52vh, 440px); }
+    .side { flex-direction: row; align-items: center; gap: 10px; }
+    .side > * { flex: 1; min-width: 0; }
+  }
+  @media (max-width: 820px) {
+    body { padding-inline: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    .well { height: auto; aspect-ratio: 1; }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#eef2f7"/><stop offset=".22" stop-color="#6b727e"/><stop offset=".5" stop-color="#17191e"/>
+      <stop offset=".82" stop-color="#3b414b"/><stop offset="1" stop-color="#aab2bd"/>
+    </linearGradient>
+    <radialGradient id="faceOk"><stop offset=".3" stop-color="#0b0d11"/><stop offset=".72" stop-color="#101722"/><stop offset=".9" stop-color="#1d3252"/><stop offset="1" stop-color="#05070a"/></radialGradient>
+    <radialGradient id="faceStale"><stop offset=".3" stop-color="#140e03"/><stop offset=".72" stop-color="#2a1d04"/><stop offset=".9" stop-color="#5a3d00"/><stop offset="1" stop-color="#0a0701"/></radialGradient>
+    <radialGradient id="cap" cx=".38" cy=".3"><stop offset="0" stop-color="#8d95a2"/><stop offset=".35" stop-color="#2b2f37"/><stop offset="1" stop-color="#08090b"/></radialGradient>
+  </defs>
+</svg>
 
 <header>
   <h1>Break My Cockpit</h1>
@@ -106,28 +167,43 @@
 <template id="cockpit">
   <section class="cockpit">
     <div class="title"><h2></h2><p></p></div>
-    <svg class="dial" viewBox="0 0 240 190" role="img">
-      <path class="track"/><g class="marks"></g>
-      <path class="needle" d="M118.5 76 L120 52 L121.5 76 Z" stroke-width="2"/>
-      <text class="speed" x="120" y="128">--</text><text class="unit" x="120" y="145">km/h</text>
-    </svg>
-    <div class="lamps">
-      <span class="lamp brake"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9"/><path d="M16 11v6M16 21v.2M5 8a14 14 0 0 0 0 16M27 8a14 14 0 0 1 0 16"/></svg>Brake</span>
-      <span class="state">Waiting</span>
-      <span class="lamp signal"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 29 27H3Z"/><path d="M16 13v6M16 23v.2"/></svg>Signal</span>
+    <div class="gauges">
+      <div class="lamps">
+        <span class="lamp brake"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9"/><path d="M16 11v6M16 21v.2M5 8a14 14 0 0 0 0 16M27 8a14 14 0 0 1 0 16"/></svg>Brake</span>
+        <span class="lamp signal"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 29 27H3Z"/><path d="M16 13v6M16 23v.2"/></svg>Signal</span>
+      </div>
+      <div class="well">
+        <svg class="dial" viewBox="0 0 400 400" role="img">
+          <circle cx="200" cy="200" r="197" fill="url(#chrome)"/><circle cx="200" cy="200" r="184" fill="#000"/>
+          <circle class="face" cx="200" cy="200" r="180"/>
+          <path class="track"/><g class="marks"></g>
+          <text class="speed" x="200" y="312">--</text><text class="unit" x="200" y="340">km/h</text>
+          <g style="filter:drop-shadow(3px 6px 4px #000b)"><path class="needle" d="M194 244 L198.6 46 H201.4 L206 244 Z"/></g>
+          <circle cx="200" cy="200" r="30" fill="url(#chrome)"/><circle cx="200" cy="200" r="24" fill="url(#cap)"/>
+        </svg>
+      </div>
+      <div class="side">
+        <figure class="prio">
+          <svg viewBox="0 -8 200 152" aria-hidden="true">
+            <path class="arc" d="M21.2 119.9 A80 80 0 1 1 178.8 119.9"/>
+            <path class="arc flood" d="M100 18v18"/>
+            <text class="hot" x="100" y="12">flood 20</text><text x="21" y="140">0</text><text x="179" y="140">40</text>
+            <path class="pneedle" d="M96.5 106 L99.2 36 h1.6 L103.5 106 Z"/>
+            <circle cx="100" cy="106" r="11" fill="url(#cap)" stroke="url(#chrome)" stroke-width="3"/>
+          </svg>
+          <figcaption>Speed service priority<span class="prio-read">--</span></figcaption>
+        </figure>
+        <dl>
+          <div><dt>Frames missed</dt><dd class="missed">0</dd></div>
+          <div><dt>Brake lamp lit after</dt><dd class="delay">--</dd></div>
+        </dl>
+      </div>
     </div>
-    <div>
-      <p class="label">Priority the speed service is running at</p>
-      <div class="rail"><i><span>CPU flood: 20</span></i><b><span>--</span></b></div>
-    </div>
-    <div>
-      <p class="label">Last 15 seconds: <span style="color:var(--ok)">drawing</span>, <span style="color:var(--amber)">frozen</span>, <span style="color:var(--red)">no signal</span></p>
+    <div class="state">Waiting</div>
+    <div class="tape">
+      <p><span>Last 15 seconds</span><span><span style="color:var(--ok)">drawing</span>, <span style="color:var(--amber)">frozen</span>, <span style="color:var(--red)">no signal</span></span></p>
       <canvas width="150" height="1"></canvas>
     </div>
-    <dl>
-      <div><dt>Frames missed</dt><dd class="missed">0</dd></div>
-      <div><dt>Brake lamp lit after</dt><dd class="delay">--</dd></div>
-    </dl>
   </section>
 </template>
 
@@ -145,7 +221,7 @@ const SAY = {
   reset: 'Unprotected service restarted by hand. A real driver could not do this.',
 };
 const $ = (s, root = document) => root.querySelector(s);
-const polar = (deg, r) => [120 + r * Math.sin(deg * Math.PI / 180), 118 - r * Math.cos(deg * Math.PI / 180)];
+const polar = (deg, r) => [200 + r * Math.sin(deg * Math.PI / 180), 200 - r * Math.cos(deg * Math.PI / 180)];
 const svg = (tag, attrs) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const k in attrs) el.setAttribute(k, attrs[k]);
@@ -159,12 +235,13 @@ for (const [side, [name, how]] of Object.entries(SIDES)) {
   $('h2', el).textContent = name;
   $('.title p', el).textContent = how;
   $('.dial', el).setAttribute('aria-label', name + ' speedometer');
-  $('.track', el).setAttribute('d', `M${polar(-SWEEP, 90)} A90 90 0 1 1 ${polar(SWEEP, 90)}`);
-  for (let v = 0; v <= 120; v += 10) {
-    const deg = -SWEEP + v / 120 * SWEEP * 2, [x1, y1] = polar(deg, 85), [x2, y2] = polar(deg, v % 20 ? 90 : 95);
-    $('.marks', el).append(svg('line', { class: 'tick', x1, y1, x2, y2 }));
-    if (v % 20 === 0) {
-      const [x, y] = polar(deg, 75), t = svg('text', { class: 'num', x, y });
+  $('.track', el).setAttribute('d', `M${polar(-SWEEP, 168)} A168 168 0 1 1 ${polar(SWEEP, 168)}`);
+  for (let v = 0; v <= 120; v += 5) {
+    const deg = -SWEEP + v / 120 * SWEEP * 2, major = v % 20 === 0;
+    const [x1, y1] = polar(deg, major ? 147 : v % 10 ? 160 : 154), [x2, y2] = polar(deg, 168);
+    $('.marks', el).append(svg('line', { class: major ? 'tick major' : 'tick', x1, y1, x2, y2 }));
+    if (major) {
+      const [x, y] = polar(deg, 122), t = svg('text', { class: 'num', x, y });
       t.textContent = v;
       $('.marks', el).append(t);
     }
@@ -189,9 +266,10 @@ function draw(side, d) {
     $('.speed', el).textContent = '--';
     $('.brake', el).classList.remove('on');
   }
-  if (d.prio >= 0) $('.rail b', el).style.left = d.prio / 40 * 100 + '%';
-  $('.rail b span', el).textContent = state === 'dead' ? 'service gone' : d.prio < 0 ? '--' : d.prio > 10 ? `${d.prio}, borrowed` : `${d.prio}, its own`;
+  if (d.prio >= 0) $('.pneedle', el).style.transform = `rotate(${-100 + Math.min(d.prio, 40) / 40 * 200}deg)`;
+  $('.prio-read', el).textContent = state === 'dead' ? 'service gone' : d.prio < 0 ? '--' : d.prio > 10 ? `${d.prio}, borrowed` : `${d.prio}, its own`;
   $('.missed', el).textContent = d.missed;
+  $('.missed', el).classList.toggle('bad', d.missed > 0);
   const delay = $('.delay', el);
   const never = d.brake_ms < 0 && pressedAt && Date.now() - pressedAt > 1500;
   delay.textContent = d.brake_ms >= 0 ? d.brake_ms + ' ms' : never ? 'Never' : '--';
@@ -200,7 +278,7 @@ function draw(side, d) {
   v.history.push(state);
   if (v.history.length > 150) v.history.shift();
   const ctx = $('canvas', el).getContext('2d');
-  const colour = { ok: '#3fd98b', stale: '#ffb627', dead: '#ff4d5e' };
+  const colour = { ok: '#45d483', stale: '#ffb000', dead: '#ff3d4a' };
   ctx.clearRect(0, 0, 150, 1);
   v.history.forEach((s, i) => { ctx.fillStyle = colour[s]; ctx.fillRect(150 - v.history.length + i, 0, 1, 1); });
 }
@@ -250,6 +328,7 @@ function startReplay() {
   for (const side in view) view[side].history = [];
   floodUntil = pressedAt = 0;
   $('#mode').textContent = 'Recording of a real QNX run';
+  $('#mode').className = 'replay';
   $('#say').textContent = 'Replaying a run recorded from QNX 8.0. To press the buttons yourself, run it live: see the README.';
   $('#auto').textContent = 'Replay from the start';
   replayTimers = window.REPLAY.map(e => setTimeout(() => e.c ? announce(e.c) : show(e.d), e.t));
