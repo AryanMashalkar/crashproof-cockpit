@@ -11,8 +11,9 @@ import time
 import urllib.request
 
 # keep in step with SCRIPT in live.html (seconds after a 3 s calm start)
-SCRIPT = [(3.0, "hog"), (3.1, "brake"), (13.0, "kill"), (17.0, "brake"), (21.0, "reset")]
-LENGTH_S = 27
+SCRIPT = [(3.0, "hog"), (3.1, "brake"), (13.0, "kill"), (17.0, "brake"), (21.0, "reset"),
+          (26.0, "rogue"), (36.0, "reset")]  # the rogue app lives 8 s
+LENGTH_S = 42
 
 
 def main(url):

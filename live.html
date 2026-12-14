@@ -379,7 +379,7 @@ function refreshButtons() {
 setInterval(refreshButtons, 100);
 
 // [seconds, command]: keep in step with SCRIPT in record.py
-const SCRIPT = [[0, 'hog'], [0.1, 'brake'], [10, 'kill'], [14, 'brake'], [18, 'reset']];
+const SCRIPT = [[0, 'hog'], [0.1, 'brake'], [10, 'kill'], [14, 'brake'], [18, 'reset'], [23, 'rogue'], [33, 'reset']];
 $('#auto').onclick = () => {
   if (!live) return startReplay();
   timers.forEach(clearTimeout);

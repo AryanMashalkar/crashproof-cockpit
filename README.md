@@ -18,6 +18,7 @@ bash bench-qemu.sh live     # then open http://localhost:8000
 ```
 
 **See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
+`game.html?practice` is the Road Test game on simulated delays.
 
 **Road Test game:** with the live demo running, open http://localhost:8000/game.html. You drop
 obstacles and flood the CPU; QNX decides whether each car changes lane or brakes (`src/cluster.c`).
