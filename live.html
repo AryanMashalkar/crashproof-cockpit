@@ -369,7 +369,7 @@ function refreshButtons() {
   const left = Math.ceil((floodUntil - Date.now()) / 1000);
   for (const b of buttons) {
     const cmd = b.dataset.cmd;
-    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'reset' && offState !== 2) || (cmd === 'brake' && Date.now() - pressedAt < 4000);
+    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'reset' && offState !== 2) || (cmd === 'brake' && Date.now() - pressedAt < 6000);
     if (cmd === 'hog') b.textContent = left > 0 ? `Flooding, ${left} s` : 'Flood the CPU';
   }
 }

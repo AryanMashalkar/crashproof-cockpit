@@ -14,7 +14,7 @@ Each car brakes only after its measured QNX brake lamp delay; a delay over 200 m
 | Under the same attack | No protection | Protected |
 |---|---|---|
 | Frames missed in one flood | 235 | 0 |
-| Brake lamp lit after | 404 ms | 5 ms |
+| Brake lamp lit after | 406 ms | 7 ms |
 | Service priority while serving | 10 | 30 |
 | After the service is killed | no signal until a person restarts it | HAM restarts it, 1 frame lost |
 

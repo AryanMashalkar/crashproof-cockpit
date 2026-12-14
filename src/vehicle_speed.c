@@ -41,24 +41,32 @@ static int64_t now_ns(void)
     return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
-/* Triangle wave 0..120 km/h over 40 s, so the gauge visibly moves. */
-static int sim_speed(void)
-{
-    int ms = (int)(now_ns() / 1000000 % 40000);
-    return (ms < 20000 ? ms : 40000 - ms) * 6 / 1000;
-}
-
-/* The lamp stays lit for 2 s after a press. */
-static int brake_ms(void)
+/* Milliseconds since the last brake press, -1 if there was none. */
+static int64_t brake_age_ms(void)
 {
     char buf[24] = { 0 };
     int fd = open("/dev/shmem/brake", O_RDONLY);
     if (fd == -1) return -1;
     ssize_t r = read(fd, buf, sizeof buf - 1);
     close(fd);
-    if (r <= 0) return -1;
-    int64_t age = (now_ns() - atoll(buf)) / 1000000;
-    return age >= 0 && age < 2000 ? (int)age : -1;
+    return r <= 0 ? -1 : (now_ns() - atoll(buf)) / 1000000;
+}
+
+/* Cruise near 72 km/h. A press brakes at 8 m/s2 to a stop in 2.5 s,
+ * holds until 3 s, then pulls away and is back at cruise by 6 s. */
+static int sim_speed(int64_t age)
+{
+    if (age >= 0 && age < 2500) return (int)(72 - age * 72 / 2500);
+    if (age >= 2500 && age < 3000) return 0;
+    if (age >= 3000 && age < 6000) return (int)((age - 3000) * 72 / 3000);
+    int ms = (int)(now_ns() / 1000000 % 4000); /* slight drift, so a freeze is visible */
+    return 70 + (ms < 2000 ? ms : 4000 - ms) / 500;
+}
+
+/* The lamp stays lit until the car has stopped. */
+static int brake_ms(int64_t age)
+{
+    return age >= 0 && age < 2500 ? (int)age : -1;
 }
 
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
@@ -70,7 +78,8 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
 
-    int n = snprintf(buf, sizeof buf, "%d %d %d\n", sim_speed(), guard_current_priority(), brake_ms());
+    int64_t age = brake_age_ms();
+    int n = snprintf(buf, sizeof buf, "%d %d %d\n", sim_speed(age), guard_current_priority(), brake_ms(age));
     int off = (int)ocb->offset;
     int nbytes = off >= n ? 0 : n - off;
     if (nbytes > (int)msg->i.nbytes)
