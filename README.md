@@ -37,7 +37,7 @@ pinned to CPU 1 so that reporting does not disturb the experiment.
 | Resource manager, native message passing | `src/vehicle_speed.c` |
 | Priority inheritance, on and off | `src/vehicle_speed.c`, `kit/guard.h` |
 | Timer pulses and `MsgReceivePulse` frame loop | `src/cluster.c` |
-| `TimerTimeout` (marks data stale; does not rescue a starved read) | `kit/guard.h` |
+| `TimerTimeout` (marks data stale; in our setup it returned late on a starved server, see `repro/`) | `kit/guard.h`, `repro/` |
 | High Availability Manager restart | `kit/guard.h`, `src/ham_guard.c` |
 | Thread affinity (`ThreadCtl` runmask) | all target programs |
 

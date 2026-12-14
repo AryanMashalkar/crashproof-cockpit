@@ -8,6 +8,7 @@
 #ifndef GUARD_H
 #define GUARD_H
 
+#include <errno.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdint.h>
@@ -32,8 +33,9 @@ static inline int guard_current_priority(void)
 }
 
 /* Client: time out the next blocking send/reply. Use it to mark data stale.
- * It does not rescue a deadline: we measured a read on a starved service
- * returning ~486 ms late with a 16.7 ms timeout. Inheritance does that job. */
+ * Do not count on it to rescue a deadline: in our QEMU setup a MsgSend to a
+ * starved server returned only after ~500 ms with a 16.7 ms timeout (cause not
+ * known; see repro/). Priority inheritance is what kept frames on time. */
 static inline void guard_timeout(uint64_t ns)
 {
     TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &ns, NULL);

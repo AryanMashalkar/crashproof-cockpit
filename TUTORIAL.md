@@ -45,8 +45,10 @@ ssize_t r = read(fd, buf, sizeof buf);
 if (r == -1 && errno == ETIMEDOUT) { /* show STALE */ }
 ```
 
-Know its limit. With a 16.7 ms timeout, a read on our starved service still returned about
-486 ms late. A timeout reports the problem. Priority inheritance prevents it.
+Test its limit on your target. In our QEMU setup, a `MsgSend` with a 16.7 ms timeout to a
+starved server returned only after about 500 ms, while a plain sleep on the same thread woke
+within 25 ms. We have not found the cause. `repro/timeout_repro.c` reproduces it. What kept
+our frames on time was priority inheritance, not the timeout.
 
 ## 5. Restart the service when it dies
 
