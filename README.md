@@ -86,7 +86,8 @@ catch the wrong flag. `bash bench-qemu.sh example`, three runs, 100 reads each:
 `bash bench-qemu.sh live --lan` prints a link with a random key. A phone on the same network
 gets attack buttons only; without the key the laptop refuses it. Traffic is plain HTTP, so use
 a network you trust. Your firewall (and WSL mirrored networking) must allow port 8000 in. The
-access rules were tested from the laptop itself, not yet from a real phone.
+access rules were tested from the laptop itself. A tap from a real phone has driven the live
+dashboards.
 
 ## How it works
 
