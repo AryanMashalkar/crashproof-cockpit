@@ -32,7 +32,7 @@ qemu=(qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 1G -no-reboot -display 
   -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0)
 if [ "$1" = live ]; then exec python3 "$app/live.py" ${2:+"$2"} -- "${qemu[@]}"; fi
 if [ "$1" = example ]; then
-  timeout 300 "${qemu[@]}" </dev/null | tr -d '\r' | grep "guard.h:"; exit
+  timeout 300 "${qemu[@]}" </dev/null | tr -d '\r' | grep "served at"; exit
 fi
 timeout 300 "${qemu[@]}" \
   </dev/null | tr -d '\r' >"$out/serial.log" || true

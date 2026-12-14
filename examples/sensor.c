@@ -1,7 +1,8 @@
 /*
- * sensor.c - a second program protected by kit/guard.h: a parking sensor that
- * an alarm reads 20 times a second while other work floods the CPU. Runs once
- * without the guard and once with it, then prints both.
+ * sensor.c - a second program using kit/guard.h: a parking sensor that an alarm
+ * reads 20 times a second while other work floods the CPU. Runs once on a
+ * fixed-priority channel and once on guard_channel() (the QNX default), and
+ * guard_current_priority() reports the priority the sensor really served at.
  *
  * STATUS: runs on QNX SDP 8.0 (QEMU x86_64): bash bench-qemu.sh example
  */
@@ -19,6 +20,7 @@
 #define SLOW_MS 20
 
 static volatile int flooding;
+static volatile int served_at; /* priority while handling the last read */
 
 static int64_t now_ns(void)
 {
@@ -46,6 +48,7 @@ static void *sensor(void *arg)
         rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
         if (rcvid == -1) return NULL; /* channel destroyed: run is over */
         int distance_cm = 42;
+        served_at = guard_current_priority();
         MsgReply(rcvid, EOK, &distance_cm, sizeof distance_cm);
     }
 }
@@ -91,14 +94,14 @@ static void measure(const char *name, int chid)
     ConnectDetach(coid);
     ChannelDestroy(chid);
     pthread_join(server, NULL);
-    printf("%-16s worst read %4lld ms, %d of %d reads over %d ms\n",
-           name, (long long)(worst / 1000000), slow, READS, SLOW_MS);
+    printf("%-16s served at priority %d, worst read %4lld ms, %d of %d reads over %d ms\n",
+           name, served_at, (long long)(worst / 1000000), slow, READS, SLOW_MS);
 }
 
 int main(void)
 {
     run_at(30); /* the alarm */
-    measure("without guard.h:", ChannelCreate(_NTO_CHF_FIXED_PRIORITY));
-    measure("with guard.h:", guard_channel());
+    measure("fixed priority:", ChannelCreate(_NTO_CHF_FIXED_PRIORITY));
+    measure("guard_channel():", guard_channel());
     return EXIT_SUCCESS;
 }

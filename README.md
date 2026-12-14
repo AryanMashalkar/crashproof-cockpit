@@ -69,12 +69,15 @@ The difference is one line of QNX security policy (`secpol.txt`): the app's type
 
 ## A second program
 
-`examples/sensor.c` is a parking sensor read 20 times a second under a CPU flood, with and
-without `guard_channel()`. `bash bench-qemu.sh example`, three runs, 100 reads each:
+`examples/sensor.c` is a parking sensor read 20 times a second under a CPU flood, once on a
+fixed-priority channel and once on `guard_channel()` (the QNX default). The header's
+`guard_current_priority()` shows the priority the sensor really served at, which is how you
+catch the wrong flag. `bash bench-qemu.sh example`, three runs, 100 reads each:
 
-| | Without `guard.h` | With `guard.h` |
+| | Fixed priority | `guard_channel()` |
 |---|---|---|
-| Worst read | 464 to 484 ms | under 1 ms |
+| Served at priority | 10 | 30 |
+| Worst read | 474 to 491 ms | under 1 ms |
 | Reads over 20 ms | 10 of 100 | 0 of 100 |
 
 ## Attack it from a phone
@@ -145,5 +148,7 @@ python3 check_live.py       # with the live demo running: checks decisions and a
 * Live updates sometimes pause for about 3 s under the flood. This is the serial link to the
   browser: the target keeps counting frames. The page says when the link is late.
 * Raspberry Pi not tested.
+* Demo security policy: our own services share the `default` type. A production policy gives
+  each service its own type.
 
 MIT licence.
