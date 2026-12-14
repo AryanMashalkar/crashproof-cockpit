@@ -7,7 +7,7 @@
  * idle = reports in a row with no new frame. Counted here, so a slow serial link
  * cannot make a healthy side look frozen.
  * brake_delay_ms = how long after the press the lamp first lit, -1 if it has not.
- * Reads commands, one per line: hog, kill, brake, reset, obs1..obs7.
+ * Reads commands, one per line: hog, kill, brake, reset, rogue, obs1..obs7.
  *
  * Runs on CPU 1 above everything else, so reporting never disturbs the
  * experiment on CPU 0.
@@ -81,7 +81,7 @@ int main(void)
     int obs_seq = 0;
     char cmd[32];
     size_t len = 0;
-    time_t flood_end = 0;
+    time_t flood_end = 0, rogue_end = 0;
     for (;;) {
         struct pollfd p = { .fd = STDIN_FILENO, .events = POLLIN };
         if (poll(&p, 1, 100) > 0) {
@@ -99,6 +99,13 @@ int main(void)
                 if (time(NULL) >= flood_end) { /* stacked floods never let up */
                     system("/system/bin/hog -p 20 -s 8 >/dev/null &");
                     flood_end = time(NULL) + 8;
+                }
+            }
+            else if (!strcmp(cmd, "rogue")) {
+                if (time(NULL) >= rogue_end) { /* same app, same root user, both sides */
+                    system("on -T rogue_t /system/bin/rogue /dev/vehicle/speed_off &");
+                    system("on -T rogue_t /system/bin/rogue /dev/vehicle/speed_on &");
+                    rogue_end = time(NULL) + 10;
                 }
             }
             else if (!strcmp(cmd, "brake")) {

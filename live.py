@@ -1,22 +1,46 @@
 #!/usr/bin/env python3
-"""Usage: live.py [--port 8000] -- QEMU_COMMAND...   Standard library only.
+"""Usage: live.py [--port 8000] [--lan] -- QEMU_COMMAND...   Standard library only.
 
 Runs the target, serves live.html, streams the bridge's @@ lines to the browser
-and sends the attack buttons back over the target's serial input."""
+and sends the attack buttons back over the target's serial input.
+
+--lan also lets a phone on the same network open phone.html and press the
+attack buttons. It needs the random key printed at start."""
+import hmac
 import json
 import pathlib
+import secrets
+import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-COMMANDS = ("hog", "kill", "brake", "reset") + tuple(f"obs{m}" for m in range(1, 8))
+COMMANDS = ("hog", "kill", "brake", "reset", "rogue") + tuple(f"obs{m}" for m in range(1, 8))
 FIELDS = ("frame", "speed", "state", "missed", "worst_us", "idle", "prio", "lamp", "brake_ms",
           "obs_id", "lane", "obs_ms")
 # The serial input belongs to the target's console shell, so the demo is started
 # by typing into it; bridge then owns that input.
 BOOTED, START = "Starting misc", b"sh /system/etc/cc_live.sh /system/bin\n"
+
+
+def allowed(client, path, key):
+    """This computer may do anything. Another one needs the key, --lan only."""
+    if client == "127.0.0.1":
+        return True
+    given = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get("k", [""])[0]
+    return key is not None and hmac.compare_digest(given.encode(), key.encode())
+
+
+def lan_address():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("10.255.255.255", 1))  # no packet is sent
+        except OSError:
+            return "THIS-COMPUTER-IP"
+        return s.getsockname()[0]
 
 
 def type_line(target, data):
@@ -40,6 +64,9 @@ def main(argv):
     port = 8000
     if argv[:1] == ["--port"]:
         port, argv = int(argv[1]), argv[2:]
+    key = None
+    if argv[:1] == ["--lan"]:
+        key, argv = secrets.token_urlsafe(8), argv[1:]
     cmd = argv[1:] if argv[:1] == ["--"] else argv
     if not cmd:
         sys.exit(__doc__)
@@ -67,18 +94,14 @@ def main(argv):
 
         def do_GET(self):
             path = self.path.split("?")[0]
+            if not allowed(self.client_address[0], self.path, key):
+                return self.send_error(403)
+            if path == "/phone":
+                return self.send_file(page.with_name("phone.html"), "text/html")
             replay = page.with_name("replay.js")
             if path in ("/", "/game.html") or (path == "/replay.js" and replay.is_file()):
                 file = replay if path == "/replay.js" else page if path == "/" else page.with_name("game.html")
-                if not file.is_file():
-                    return self.send_error(404)
-                body = file.read_bytes()
-                self.send_response(200)
-                kind = "text/javascript" if file == replay else "text/html"
-                self.send_header("Content-Type", f"{kind}; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self.send_file(file, "text/javascript" if file == replay else "text/html")
             elif self.path == "/events":
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -93,11 +116,22 @@ def main(argv):
             else:
                 self.send_error(404)
 
+        def send_file(self, file, kind):
+            if not file.is_file():
+                return self.send_error(404)
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", f"{kind}; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_POST(self):
-            name = self.path.removeprefix("/cmd/")
+            name = urllib.parse.urlsplit(self.path).path.removeprefix("/cmd/")
             # another web page must not be able to drive the target
             origin = self.headers.get("Origin")
-            if origin and origin.split("//")[-1] != self.headers.get("Host"):
+            if not allowed(self.client_address[0], self.path, key) or (
+                    origin and origin.split("//")[-1] != self.headers.get("Host")):
                 self.send_error(403)
             elif name not in COMMANDS or target.poll() is not None:
                 self.send_error(404)
@@ -107,8 +141,10 @@ def main(argv):
                 self.end_headers()
 
     print(f"open http://localhost:{port}", flush=True)
+    if key:
+        print(f"phone: http://{lan_address()}:{port}/phone?k={key}", flush=True)
     try:
-        ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+        ThreadingHTTPServer(("0.0.0.0" if key else "127.0.0.1", port), Handler).serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

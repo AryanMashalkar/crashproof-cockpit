@@ -173,6 +173,7 @@
     <button data-cmd="hog">Flood the CPU</button>
     <button data-cmd="brake">Press the brake</button>
     <button data-cmd="kill">Kill the speed service</button>
+    <button data-cmd="rogue">Install a rogue app</button>
     <button data-cmd="reset">Repair the unprotected side</button>
     <button id="auto">Run the full attack</button>
   </nav>
@@ -239,6 +240,7 @@ const SAY = {
   brake: 'Brake pressed. Watch how long each dashboard takes to light its lamp.',
   kill: 'Speed service killed on both sides. Only one has the High Availability Manager watching it.',
   reset: 'Unprotected service restarted by hand. A real driver could not do this.',
+  rogue: 'A rogue app tries to replace the speed service on both sides, then kills it. One policy rule stops it on the protected side.',
 };
 const $ = (s, root = document) => root.querySelector(s);
 const polar = (deg, r) => [200 + r * Math.sin(deg * Math.PI / 180), 200 - r * Math.cos(deg * Math.PI / 180)];
@@ -349,7 +351,7 @@ function draw(side, d) {
 
 // ---- controls ----
 const buttons = [...document.querySelectorAll('button[data-cmd]')];
-let live = false, floodUntil = 0, pressedAt = 0, offState = 0, timers = [];
+let live = false, floodUntil = 0, rogueUntil = 0, pressedAt = 0, offState = 0, timers = [];
 
 function announce(cmd) {
   $('#say').textContent = SAY[cmd];
@@ -358,6 +360,7 @@ function announce(cmd) {
     for (const side in view) resetRoad(view[side], true);
   }
   if (cmd === 'hog') floodUntil = Date.now() + FLOOD_S * 1000;
+  if (cmd === 'rogue') rogueUntil = Date.now() + 10000;
 }
 function send(cmd) {
   announce(cmd);
@@ -369,7 +372,7 @@ function refreshButtons() {
   const left = Math.ceil((floodUntil - Date.now()) / 1000);
   for (const b of buttons) {
     const cmd = b.dataset.cmd;
-    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'reset' && offState !== 2) || (cmd === 'brake' && Date.now() - pressedAt < 6000);
+    b.disabled = !live || (cmd === 'hog' && left > 0) || (cmd === 'rogue' && Date.now() < rogueUntil) || (cmd === 'reset' && offState !== 2) || (cmd === 'brake' && Date.now() - pressedAt < 6000);
     if (cmd === 'hog') b.textContent = left > 0 ? `Flooding, ${left} s` : 'Flood the CPU';
   }
 }
@@ -393,7 +396,7 @@ function startReplay() {
   replayTimers.forEach(clearTimeout);
   if (!window.REPLAY) { $('#mode').textContent = 'No target and no recording'; return; }
   for (const side in view) { view[side].history = []; resetRoad(view[side], false); }
-  floodUntil = pressedAt = 0;
+  floodUntil = rogueUntil = pressedAt = 0;
   $('#mode').textContent = 'Recording of a real QNX run';
   $('#mode').className = 'replay';
   $('#say').textContent = 'Replaying a run recorded from QNX 8.0. To press the buttons yourself, run it live: see the README.';

@@ -1,8 +1,21 @@
 # Break My Cockpit (QNX 8.0)
 
-Two car dashboards on one QNX system. Attack both. Only one keeps working.
+**One flag decides whether your brake light works.** Two car dashboards run on one QNX system.
+Attack both. Only one keeps working.
 
 QNX Global Hackathon 2026, Automotive & Mobility.
+
+**Who it is for:** you write a QNX service that a safety display reads, such as speed, brake or
+parking distance. Copy [`kit/guard.h`](kit/guard.h), follow [TUTORIAL.md](TUTORIAL.md), and
+attack your own design the same way.
+
+**Run it** (needs the setup under [Build and run](#build-and-run)):
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make
+bash bench-qemu.sh live     # then open http://localhost:8000
+```
 
 **See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
 
@@ -41,6 +54,36 @@ Each press lands at a random moment inside a CPU flood (`repeat.py`; raw data in
 Without protection the lamp is usually on time, and about 1 press in 5 is badly late.
 The recorded run above shows one of those late presses.
 
+## The rogue app
+
+"Install a rogue app" starts the same hostile program twice, as root, once per side
+(`src/rogue.c`). It tries to register itself as the speed service, then kills the real one.
+
+| | No protection | Protected |
+|---|---|---|
+| Take over the speed path | succeeds, the dashboard reads 240 km/h | `Permission denied` |
+| Kill the real service | succeeds | succeeds, HAM restarts it |
+
+The difference is one line of QNX security policy (`secpol.txt`): the app's type may register
+`speed_off` and has no such line for `speed_on`. The policy does not stop the kill.
+
+## A second program
+
+`examples/sensor.c` is a parking sensor read 20 times a second under a CPU flood, with and
+without `guard_channel()`. `bash bench-qemu.sh example`, three runs, 100 reads each:
+
+| | Without `guard.h` | With `guard.h` |
+|---|---|---|
+| Worst read | 464 to 484 ms | under 1 ms |
+| Reads over 20 ms | 10 of 100 | 0 of 100 |
+
+## Attack it from a phone
+
+`bash bench-qemu.sh live --lan` prints a link with a random key. A phone on the same network
+gets attack buttons only; without the key the laptop refuses it. Traffic is plain HTTP, so use
+a network you trust. Your firewall (and WSL mirrored networking) must allow port 8000 in. The
+access rules were tested from the laptop itself, not yet from a real phone.
+
 ## How it works
 
 `vehicle_speed` is a resource manager. `cluster` reads it 60 times a second at priority 30.
@@ -61,16 +104,19 @@ pinned to CPU 1 so that reporting does not disturb the experiment.
 | Timer pulses and `MsgReceivePulse` frame loop | `src/cluster.c` |
 | `TimerTimeout` (marks data stale; in our setup it returned late on a starved server, see `repro/`) | `kit/guard.h`, `repro/` |
 | High Availability Manager restart | `kit/guard.h`, `src/ham_guard.c` |
+| Security policy (`secpolcompile`, `secpolpush`, `on -T`, `allow_attach`) | `secpol.txt`, `live.sh` |
 | Thread affinity (`ThreadCtl` runmask) | all target programs |
 
 ## Is the unprotected side rigged?
 
 It runs the same binaries, at the same priorities, in the same VM, under the same flood.
-It differs in two ways only (see `live.sh`):
+We made it weak on purpose, to show what each design choice costs. It differs in three ways
+(see `live.sh` and `secpol.txt`):
 
 1. Its service creates the channel with `_NTO_CHF_FIXED_PRIORITY` (`-f`), which turns priority
    inheritance off. Inheritance is the QNX default, so this shows what a design loses without it.
 2. HAM does not watch it, so nothing restarts it.
+3. The security policy lets an untrusted app register its path.
 
 ## Reuse it
 
@@ -86,9 +132,11 @@ source ~/qnx800/qnxsdp-env.sh
 make                        # ARCH=aarch64le also builds; never run on hardware
 bash bench-qemu.sh live     # then open http://localhost:8000
 bash bench-qemu.sh          # benchmark: results/off.csv, on.csv, lateness.svg
+bash bench-qemu.sh example  # the second program
 python3 -m unittest test_live
 python3 record.py           # with the live demo running: rewrites replay.js
-python3 repeat.py           # with the live demo running: 50 brake trials, about 9 minutes
+python3 repeat.py 1000      # with the live demo running: brake trials, about 3 hours
+python3 check_live.py       # with the live demo running: checks decisions and attacks
 ```
 
 ## Limits

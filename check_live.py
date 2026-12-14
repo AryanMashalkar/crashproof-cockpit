@@ -62,6 +62,14 @@ def main(trials):
         print(f"flood {side}: median {statistics.median(seen)} max {max(seen)} "
               f"over200 {sum(d > 200 or d < 0 for d in seen)} of {len(seen)}")
 
+    send("rogue")
+    time.sleep(4)
+    seen = snapshot()
+    print("rogue app: off shows", seen["off"]["speed"], "| on shows", seen["on"]["speed"])
+    time.sleep(8)
+    send("reset")
+    time.sleep(4)
+
     send("kill")
     time.sleep(4)
     before, after = drop(2)

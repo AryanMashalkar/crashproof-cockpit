@@ -1,0 +1,18 @@
+# QNX security policy for the demo. Once loaded, a path can be registered only
+# if a line below allows it.
+
+type default;    # our own services, the dashboards, HAM
+type rogue_t;    # the untrusted app: started with `on -T rogue_t`
+
+allow_attach default /dev/vehicle/speed_off;
+allow_attach default /dev/vehicle/speed_on;
+
+# The one difference between the two sides: the app may serve speed_off,
+# a mistake an integrator could make. There is no such line for speed_on.
+allow_attach rogue_t /dev/vehicle/speed_off;
+
+# It is root and may register paths, so only the lines above hold it back.
+allow rogue_t self:ability { pathspace };
+
+# Let the dashboard talk to whoever ends up serving its path.
+allow default rogue_t:channel connect;

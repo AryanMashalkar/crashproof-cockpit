@@ -41,6 +41,8 @@ def main(trials, url):
     if snapshot()["off"]["state"] == 2:
         send("reset")
         time.sleep(5)
+    out = pathlib.Path(__file__).with_name("results") / "brake-trials.csv"
+    out.write_text("trial,seconds_into_flood,off_brake_ms,on_brake_ms\n", newline="\n")
     rows = []
     for n in range(1, trials + 1):
         into = random.uniform(0.5, 5.0)  # the flood lasts 8 s, the lamp 2.5 s
@@ -51,11 +53,9 @@ def main(trials, url):
         data = snapshot()
         rows.append((n, round(into, 2), data["off"]["brake_ms"], data["on"]["brake_ms"]))
         print(*rows[-1], flush=True)
+        with out.open("a", newline="\n") as f:  # a crash at trial 900 keeps 899
+            f.write(",".join(map(str, rows[-1])) + "\n")
 
-    out = pathlib.Path(__file__).with_name("results") / "brake-trials.csv"
-    text = "trial,seconds_into_flood,off_brake_ms,on_brake_ms\n"
-    text += "".join(",".join(map(str, row)) + "\n" for row in rows)
-    out.write_text(text, newline="\n")
     print("off", summary([row[2] for row in rows]))
     print("on", summary([row[3] for row in rows]))
 

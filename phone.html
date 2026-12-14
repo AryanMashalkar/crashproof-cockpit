@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attack the cockpit</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0b0d10; color: #f2f4f7; font: 18px system-ui, sans-serif; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  button { display: block; width: 100%; margin: 14px 0; padding: 22px; font: 700 20px system-ui, sans-serif;
+           color: inherit; background: #1c2128; border: 2px solid #7d8591; border-radius: 14px; }
+  button:active { background: #3a424e; }
+  button.bad { border-color: #ff3d4a; }
+</style>
+<h1>Attack the cockpit</h1>
+<p>Watch the big screen. One dashboard keeps working.</p>
+<button class="bad" data-cmd="hog">Flood the CPU</button>
+<button data-cmd="brake">Press the brake</button>
+<button class="bad" data-cmd="kill">Kill the speed service</button>
+<button class="bad" data-cmd="rogue">Install a rogue app</button>
+<button data-cmd="reset">Repair the unprotected side</button>
+<p id="said" role="status"></p>
+<script>
+for (const b of document.querySelectorAll('button')) b.onclick = () =>
+  fetch('/cmd/' + b.dataset.cmd + location.search, { method: 'POST' }).then(
+    r => { document.getElementById('said').textContent = r.ok ? 'Sent: ' + b.textContent : 'Refused. Scan the link again.'; },
+    () => { document.getElementById('said').textContent = 'Could not reach the demo laptop.'; });
+</script>
+</html>
