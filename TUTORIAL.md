@@ -11,7 +11,7 @@ and shows you how to check that the fix works.
 Priorities: display 30, CPU flood 20, service 10. The display outranks the flood, but it is
 waiting on a service that does not. This is priority inversion.
 
-In our run, one 8 second flood made an unprotected dashboard miss 235 frames.
+In our run, one 8 second flood made an unprotected dashboard miss 232 frames.
 
 ## 2. Let the service borrow priority
 

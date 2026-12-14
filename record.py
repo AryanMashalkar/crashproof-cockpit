@@ -21,7 +21,7 @@ def main(url):
 
     def send(at, cmd):
         time.sleep(at)
-        events.append({"t": int((time.time() - start) * 1000), "c": cmd})
+        events.append({"t": int((time.monotonic() - start) * 1000), "c": cmd})
         urllib.request.urlopen(urllib.request.Request(f"{url}/cmd/{cmd}", method="POST"))
 
     last = None
@@ -29,12 +29,14 @@ def main(url):
         for line in stream:
             if not line.startswith(b"data:"):
                 continue
+            data = json.loads(line[5:])
+            if start is None and not ("off" in data and "on" in data):
+                continue  # the target is still booting
             if start is None:
-                start = time.time()
+                start = time.monotonic()
                 for at, cmd in SCRIPT:
                     threading.Thread(target=send, args=(at, cmd), daemon=True).start()
-            t = time.time() - start
-            data = json.loads(line[5:])
+            t = time.monotonic() - start
             if data != last:
                 events.append({"t": int(t * 1000), "d": data})
                 last = data

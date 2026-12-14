@@ -32,27 +32,27 @@ Each car brakes only after its measured QNX brake lamp delay; a delay over 200 m
 
 | Under the same attack | No protection | Protected |
 |---|---|---|
-| Frames missed in one flood | 235 | 0 |
-| Brake lamp lit after | 406 ms | 7 ms |
+| Frames missed in one flood | 232 | 0 |
+| Brake lamp lit after | 413 ms | 8 ms |
 | Service priority while serving | 10 | 30 |
-| After the service is killed | no signal until a person restarts it | HAM restarts it, 1 frame lost |
+| After the service is killed | no signal until a person restarts it | HAM restarts it, no frame deadline missed |
 
 Brake and priority figures come from the recorded run in `replay.js`.
 The 30 s benchmark (`results/`) misses about 290 of 1800 frames without protection and 0 with it.
 These are virtual-machine measurements. They are not a safety certification.
 
-## Not one lucky run: 50 brake presses under flood
+## Not one lucky run: 1000 brake presses under flood
 
 Each press lands at a random moment inside a CPU flood (`repeat.py`; raw data in
 `results/brake-trials.csv`).
 
 | Brake lamp delay | No protection | Protected |
 |---|---|---|
-| Median | 12 ms | 9 ms |
-| Worst | 465 ms | 15 ms |
-| Later than 200 ms (hits the simulated wall) | 11 of 50 | 0 of 50 |
+| Median | 17 ms | 7 ms |
+| Worst | 512 ms | 17 ms |
+| Later than 200 ms (hits the simulated wall) | 313 of 1000 | 0 of 1000 |
 
-Without protection the lamp is usually on time, and about 1 press in 5 is badly late.
+Without protection the lamp is usually on time, and about 3 presses in 10 are later than 200 ms.
 The recorded run above shows one of those late presses.
 
 ## The rogue app
