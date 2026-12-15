@@ -1,32 +1,62 @@
-# Break My Cockpit (QNX 8.0)
+<div align="center">
 
-**One flag decides whether your brake light works.** Two car dashboards run on one QNX system.
-Attack both. Only one keeps working.
+# Break My Cockpit
 
-QNX Global Hackathon 2026, Automotive & Mobility.
+### One flag decides whether your brake light works.
+
+Two car dashboards run on **one QNX 8.0 system**. Attack both. Only one keeps working.
+
+[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-orange)](#build-and-run)
+[![Target](https://img.shields.io/badge/target-QEMU%20x86__64-blue)](#build-and-run)
+[![Language](https://img.shields.io/badge/language-C%20%2B%20Python-lightgrey)](src)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[![Watch the 2 minute demo](docs/images/demo-thumbnail.jpg)](https://youtu.be/Nn_kqllb6TU)
+
+**[Watch the demo](https://youtu.be/Nn_kqllb6TU)** · **[Try it in your browser](https://aryanmashalkar.github.io/crashproof-cockpit/)** · **[Play the Road Test game](https://aryanmashalkar.github.io/crashproof-cockpit/game.html?practice)** · **[Tutorial](TUTORIAL.md)**
+
+*QNX Global Hackathon 2026, Automotive & Mobility*
+
+</div>
+
+## Why
+
+A dashboard depends on small services: one reads the speed, another lights the brake lamp. If a
+less important task starves one, it crashes, or an app you installed pretends to be it, the
+driver sees a frozen or false speed, or a brake lamp that comes on too late. This project makes
+that visible, and shows how much of the fix is already inside QNX: **priority inheritance**,
+the **High Availability Manager** and **security policy**.
 
 **Who it is for:** you write a QNX service that a safety display reads, such as speed, brake or
 parking distance. Copy [`kit/guard.h`](kit/guard.h), follow [TUTORIAL.md](TUTORIAL.md), and
 attack your own design the same way.
 
-**Run it** (needs the setup under [Build and run](#build-and-run)):
+## See it
 
-```sh
-source ~/qnx800/qnxsdp-env.sh
-make
-bash bench-qemu.sh live     # then open http://localhost:8000
-```
+| | | |
+|---|---|---|
+| [![Swerve](docs/images/g1-swerve.jpg)](docs/images/g1-swerve.jpg)<br>**Swerve.** QNX steers both cars into a free lane. | [![Flood](docs/images/g2-flood.jpg)](docs/images/g2-flood.jpg)<br>**Flood + roadblock.** 285 ms vs 4 ms. One car crashes. | [![Brake](docs/images/g3-brake.jpg)](docs/images/g3-brake.jpg)<br>**Brake lamp** 282 ms vs 1 ms in the lab view. |
+| [![Kill](docs/images/g4-kill.jpg)](docs/images/g4-kill.jpg)<br>**Kill the service.** Left stays dead, right is restarted by HAM. | [![Rogue](docs/images/g5-rogue.jpg)](docs/images/g5-rogue.jpg)<br>**Rogue app.** Left reads 240 km/h, right refuses it. | [![Policy](docs/images/g6-policy.jpg)](docs/images/g6-policy.jpg)<br>**One policy line** decides it. Real output: `Permission denied`. |
+| [![Phone](docs/images/g7-phone.jpg)](docs/images/g7-phone.jpg)<br>**From a phone.** Screen recording of a phone driving the live demo. | [![1000 presses](docs/images/g8-numbers.jpg)](docs/images/g8-numbers.jpg)<br>**1000 brake presses:** 313 late vs 0. | [![Built on QNX](docs/images/g9-built.jpg)](docs/images/g9-built.jpg)<br>**Built on QNX:** resmgr, inheritance, HAM, policy. |
 
-**See it without QNX:** open `live.html` in a browser. It replays a recording of a real run.
-`game.html?practice` is the Road Test game on simulated delays.
+All images are frames of the live run in QEMU, not mock-ups.
+
+## Try it and test it
+
+| Want to | Do this | Needs QNX? |
+|---|---|---|
+| Watch a recording of a real QNX run | [https://aryanmashalkar.github.io/crashproof-cockpit/](https://aryanmashalkar.github.io/crashproof-cockpit/) (or open `live.html`) | No |
+| Play the Road Test game on simulated delays | [https://aryanmashalkar.github.io/crashproof-cockpit/game.html?practice](https://aryanmashalkar.github.io/crashproof-cockpit/game.html?practice) | No |
+| Run the real thing | `bash bench-qemu.sh live`, then open http://localhost:8000 (see [Build and run](#build-and-run)) | Yes |
+| Attack from your phone | `bash bench-qemu.sh live --lan`, open the `phone:` URL it prints | Yes |
+| Check the code logic | `python3 -m unittest test_live` | No |
+| Check the decisions on the running target | `python3 check_live.py` | Yes |
+| Reproduce the 1000-press numbers | `python3 repeat.py 1000` (about 3 hours) | Yes |
 
 **Road Test game:** with the live demo running, open http://localhost:8000/game.html. You drop
 obstacles and flood the CPU; QNX decides whether each car changes lane or brakes (`src/cluster.c`).
-The road and physics are simulated. `game.html?practice` runs without QNX on simulated delays.
-`python3 check_live.py` tests the decisions on the running target.
-
-The road above each dashboard is simulated (72 km/h, wall 29 m ahead at the press, 8 m/s² braking).
-Each car brakes only after its measured QNX brake lamp delay; a delay over 200 ms hits the wall.
+The road and physics are simulated: 72 km/h, wall 29 m ahead at the press, 8 m/s² braking. Each car
+brakes only after its measured QNX brake lamp delay; a delay over 200 ms hits the wall.
 
 ## Measured (QNX SDP 8.0, QEMU x86_64)
 
