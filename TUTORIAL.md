@@ -106,7 +106,7 @@ rogue: take over /dev/vehicle/speed_on: Permission denied
 
 Once a policy is loaded, only listed paths can register, so list your own services too (ours
 were refused until the policy named them). Our demo gives every own service the `default`
-type; a production policy should give each its own. See `live.sh` and `src/rogue.c`.
+type; a production policy should give each its own. See `live.sh`, `src/bridge.c` and `src/rogue.c`.
 
 ## 7. Check your work
 
